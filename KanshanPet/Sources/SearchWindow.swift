@@ -86,9 +86,15 @@ final class SearchWindow: NSObject, NSWindowDelegate {
     func shutdown() {
         history.stopAnswers()
         timer?.invalidate()
+        timer = nil
         monitors.forEach(NSEvent.removeMonitor)
         monitors.removeAll()
         history.save()
+    }
+
+    deinit {
+        timer?.invalidate()
+        monitors.forEach(NSEvent.removeMonitor)
     }
 
     private func clickedOutside() {

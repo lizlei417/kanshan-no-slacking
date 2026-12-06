@@ -126,17 +126,8 @@ struct LoginView: View {
                 .foregroundStyle(palette.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
 
-            VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 14) {
                 loginAction
-                if model.allowLoginSkip && !model.restoring && ![.authorizing, .success, .transitioning].contains(model.scene) {
-                    Button("跳过登录", action: model.skipLogin)
-                        .buttonStyle(.plain)
-                        .font(.system(size: 13))
-                        .foregroundStyle(palette.textSecondary)
-                        .frame(maxWidth: .infinity, minHeight: 22)
-                } else {
-                    Spacer().frame(height: 16)
-                }
                 loginFooter
             }
             .padding(.top, 6)
@@ -160,8 +151,7 @@ struct LoginView: View {
             }
             .font(.system(size: 13))
         } else if [.success, .transitioning].contains(model.scene) {
-            Label(model.isSkipping ? "正在进入桌面" : "已完成授权，正在进入桌面",
-                  systemImage: model.isSkipping ? "arrow.right" : "checkmark.circle.fill")
+            Label("已完成授权，正在进入桌面", systemImage: "checkmark.circle.fill")
                 .font(.system(size: 14, weight: .medium))
         } else {
             VStack(alignment: .leading, spacing: 9) {

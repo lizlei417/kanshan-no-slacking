@@ -1,10 +1,17 @@
-# 看山不摸鱼 · macOS V0.7.1
+# 看山不摸鱼 · macOS V0.7.3
 
 看山不摸鱼是少年先锋队为知乎黑客松第三季开发的原生 macOS 桌面陪伴工具。刘看山陪你专注，完成学习任务后获得奖励，用于投喂、布置小屋和收集动作。
 
-[产品官网](https://kanshan-no-slacking.pages.dev/) · [V0.7.1 正式发行](https://github.com/lizlei417/kanshan-no-slacking-releases/releases/tag/v0.7.1) · [下载通用 ZIP](https://github.com/lizlei417/kanshan-no-slacking-releases/releases/download/v0.7.1/Kanshan-No-Slacking-v0.7.1-macOS-Universal.zip) · [SHA-256 校验文件](https://github.com/lizlei417/kanshan-no-slacking-releases/releases/download/v0.7.1/Kanshan-No-Slacking-v0.7.1-macOS-Universal.zip.sha256)
+[产品官网](https://kanshan-no-slacking.pages.dev/) · [V0.7.3 正式发行](https://github.com/lizlei417/kanshan-no-slacking-releases/releases/tag/v0.7.3) · [下载通用 ZIP](https://github.com/lizlei417/kanshan-no-slacking-releases/releases/download/v0.7.3/Kanshan-No-Slacking-v0.7.3-macOS-Universal.zip) · [SHA-256 校验文件](https://github.com/lizlei417/kanshan-no-slacking-releases/releases/download/v0.7.3/Kanshan-No-Slacking-v0.7.3-macOS-Universal.zip.sha256)
 
 正式安装包支持 Apple 芯片和 Intel，最低 macOS 13。ZIP 解压后将 App 拖进「应用程序」。当前安装包采用 ad hoc 签名，首次启动请参阅 [Apple 的打开应用指引](https://support.apple.com/zh-hk/102445)。
+
+## 公开源码与安装包
+
+本仓库公开用于知乎黑客松参赛评审及技术展示。源码以 macOS V0.7.3 正式发行提交 `45752fe` 为基线。
+
+- 公开快照提供 macOS 客户端和后端源码、测试及开发配置示例，可直接检查源码并运行无素材测试。源码构建需要自行准备获授权的兼容运行资源与独立开发服务。V0.7.3 进入桌面需要完成知乎授权登录。
+- 官网正式安装包已包含参赛应用的运行资源，包括桌宠画面、UI、共学场景与图标，可直接下载体验。公开仓库不提供这些素材，也不提供角色原图、衍生动画、生产配置或安装包文件。
 
 ## 功能
 
@@ -60,7 +67,7 @@ flowchart LR
 
 ## 从源码构建 Mac 应用
 
-准备已获使用许可、与 V0.7.1 运行清单兼容的桌宠及共学资源。桌宠资源根目录包含 `manifest.json`、动画帧、效果和 UI 目录。共学资源根目录包含 `manifest.json` 和场景帧。使用 Python 3 处理已准备好的优化资源。仅从高清原始包转换时需要另装 Pillow。
+准备已获使用许可、与 V0.7.3 运行清单兼容的桌宠及共学资源。桌宠资源根目录包含 `manifest.json`、动画帧、效果和 UI 目录。共学资源根目录包含 `manifest.json` 和场景帧。使用 Python 3 处理已准备好的优化资源。仅从高清原始包转换时需要另装 Pillow。
 
 ```sh
 cp .env.example .env
@@ -75,4 +82,4 @@ set +a
 
 ## 权利与署名
 
-本仓库的源码授权由组员确认后生效。刘看山角色、知乎标识及相关视觉与衍生素材按各自的权利范围使用。[源码与素材授权说明](docs/RIGHTS.md) · [第三方依赖与许可证](THIRD_PARTY_NOTICES.md)
+本仓库供参赛评审及技术展示。源码及其他内容所涉权利归各自权利人所有。目前未授予项目级开源许可证。第三方依赖沿用各自的许可条款。刘看山角色、知乎标识及相关视觉与衍生素材保留各自权利。[源码与素材授权说明](docs/RIGHTS.md) · [第三方依赖与许可证](THIRD_PARTY_NOTICES.md)

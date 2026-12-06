@@ -239,8 +239,6 @@ final class App: NSObject, NSApplicationDelegate {
             case let .coStudy(nickname):
                 controls.zhihuAccountName = nickname
                 controls.signOutOfZhihu = { [weak self] in self?.signOutOfZhihu() }
-            case .skipped:
-                break
             }
             if didStartDesktop {
                 menus?.item.isVisible = true
@@ -718,6 +716,7 @@ final class App: NSObject, NSApplicationDelegate {
         heartbeat?.invalidate()
         heartbeat = nil
         if yes {
+            _ = search
             autonomy.reset()
             heartbeat = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
                 if let app = self {

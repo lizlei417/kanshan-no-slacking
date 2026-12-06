@@ -76,7 +76,6 @@ enum LoginScene: String {
 enum DesktopLoginEntry {
     case authenticated(DesktopLoginSession)
     case coStudy(String)
-    case skipped
 }
 
 @MainActor final class DesktopLoginWindow: NSObject, ObservableObject, NSWindowDelegate {
@@ -87,12 +86,7 @@ enum DesktopLoginEntry {
     @Published private(set) var dialogueOverride: String?
 
     let character: LoginCharacter
-    let allowLoginSkip: Bool
     private var pendingEntry: DesktopLoginEntry?
-    var isSkipping: Bool {
-        if case .skipped = pendingEntry { return true }
-        return false
-    }
     private let palette: ThemePalette
     private let service: DesktopLoginService?
     private let coStudy: CoStudyClient?
@@ -114,9 +108,8 @@ enum DesktopLoginEntry {
     init(resources: Resources, palette: ThemePalette, coStudy: CoStudyClient? = nil) {
         character = LoginCharacter(resources: resources)
         self.palette = palette
-        allowLoginSkip = Bundle.main.object(forInfoDictionaryKey: "KanshanAllowLoginSkip") as? Bool ?? false
         self.coStudy = coStudy
-        service = coStudy == nil ? (allowLoginSkip ? nil : .configured) : CoStudyClient.zhihuService
+        service = coStudy == nil ? .configured : CoStudyClient.zhihuService
     }
 
     private var vault: DesktopLoginVault? {
@@ -338,19 +331,12 @@ enum DesktopLoginEntry {
         else { throw DesktopLoginError.invalidResponse }
     }
 
-    func skipLogin() {
-        guard allowLoginSkip, window?.isVisible == true, task == nil, pendingEntry == nil else { return }
-        coStudy?.skipAccountSave()
-        enterDesktop(.skipped, animated: true)
-    }
-
     private func enterDesktop(_ entry: DesktopLoginEntry, animated: Bool) {
         pendingEntry = entry
         sceneTask?.cancel()
         notice = nil
         guard animated else { finishEntry(); return }
         move(.success)
-        if isSkipping { dialogueOverride = "一起回家咯！" }
         sceneTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(1050))
             guard let self, !Task.isCancelled else { return }

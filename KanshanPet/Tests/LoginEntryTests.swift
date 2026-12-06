@@ -25,49 +25,31 @@ import Security
 
     @MainActor static func run() async throws {
         guard let mode = CommandLine.arguments.dropFirst().first,
-              ["animated", "close", "disabled", "missing"].contains(mode) else {
+              ["missing", "disabled", "ignored-true"].contains(mode) else {
             throw Failure("Expected a test mode")
         }
-        let enabled = mode == "animated" || mode == "close"
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
         app.finishLaunching()
         let palette = ThemeManager(prefs: Preferences()).palette(for: .monochrome)
         let login = DesktopLoginWindow(resources: try Resources(), palette: palette)
-        var skips = 0
-        var authenticated = 0
-        login.onEnterDesktop = { entry in
-            switch entry {
-            case .skipped: skips += 1
-            case .authenticated: authenticated += 1
-            }
-        }
+        var entered = 0
+        login.onEnterDesktop = { _ in entered += 1 }
         try checkEmptyVault()
         login.start()
         defer { login.window?.close() }
         try require(login.window?.isVisible == true, "Expected the native login window")
-        try require(login.allowLoginSkip == enabled, "Build switch does not match the test mode")
         login.authorize()
         try require(login.notice == "知乎账号登录功能暂未开放。", "Expected immediate unconfigured notice")
         try require(!login.restoring && login.scene != .authorizing, "Unexpected pending authorization")
-        login.skipLogin() // Calls the controller directly even if the view hides the action.
-        if enabled {
-            try require(login.isSkipping, "Expected a pending skip distinct from authentication")
-            login.skipLogin()
-            login.start() // Reopening the app during the transition must preserve the pending entry.
-            login.authorize()
-            try require(login.isSkipping, "Repeated input interrupted the pending skip")
-            if mode == "close" { login.window?.close() }
-        } else {
-            try require(!login.isSkipping, "Controller accepted a disabled skip")
-        }
-        // Wait past both animation phases, including the case where closing already completed entry.
-        try await Task.sleep(for: .seconds(2))
-        try require(authenticated == 0, "A skip reached the authenticated callback")
-        try require(skips == (enabled ? 1 : 0), "Unexpected number of skip entries: \(skips)")
-        try require((login.window?.isVisible == true) == !enabled, "Unexpected window visibility after skip")
+        login.cancel()
+        try require(login.scene == .error, "Cancel should move to error scene for retry")
+        login.authorize()
+        try require(login.notice == "知乎账号登录功能暂未开放。", "Expected retry to remain available after cancel")
+        try require(entered == 0, "Unauthenticated flow should never enter desktop")
+        try require(login.window?.isVisible == true, "Login window should remain visible")
         try checkEmptyVault()
-        print("PASS login entry \(mode): window, transition, callback, isolated Keychain")
+        print("PASS login entry \(mode): window, retry, no skip path, isolated Keychain")
     }
 
     @MainActor static func main() async {

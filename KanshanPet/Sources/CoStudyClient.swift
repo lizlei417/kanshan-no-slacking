@@ -242,10 +242,6 @@ final class CoStudyClient: ObservableObject {
         return me?["nickname"] as? String ?? "知乎用户"
     }
 
-    func skipAccountSave() {
-        if usesZhihuVault { clear() }
-    }
-
     func signOut() async throws {
         guard !purchasingScene else { throw CoStudyFailure(code: "请等场景订单处理完成后再退出。") }
         if usesZhihuVault { try await closeAccountSave?() }
