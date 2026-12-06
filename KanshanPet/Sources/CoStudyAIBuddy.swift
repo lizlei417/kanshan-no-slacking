@@ -68,18 +68,16 @@ enum CoStudyAIBuddyService {
     "监督我别碰手机！",
   ]
 
-  static var endpoint: URL {
-    if let raw = Bundle.main.object(forInfoDictionaryKey: "KanshanPagesSearchURL") as? String,
-       var comps = URLComponents(string: raw),
-       comps.scheme == "https",
-       comps.host?.hasSuffix(".pages.dev") == true
-    {
-      comps.path = "/api/ai-buddy"
-      comps.query = nil
-      comps.fragment = nil
-      if let url = comps.url { return url }
-    }
-    return URL(string: "https://kanshan-search-v071.pages.dev/api/ai-buddy")!
+  static var endpoint: URL? {
+    guard let raw = Bundle.main.object(forInfoDictionaryKey: "KanshanPagesSearchURL") as? String,
+          var components = URLComponents(string: raw),
+          components.scheme == "https",
+          components.host?.hasSuffix(".pages.dev") == true,
+          components.path == "/api/search", components.port == nil,
+          components.user == nil, components.password == nil,
+          components.query == nil, components.fragment == nil else { return nil }
+    components.path = "/api/ai-buddy"
+    return components.url
   }
 
   private struct RequestBody: Encodable {
@@ -106,6 +104,9 @@ enum CoStudyAIBuddyService {
     focusMinutes: Int,
     taskName: String
   ) async -> AIBuddyReply {
+    guard let endpoint else {
+      return fallbackReply(persona: persona, trigger: trigger, taskName: taskName)
+    }
     var request = URLRequest(url: endpoint, cachePolicy: .reloadIgnoringLocalCacheData)
     request.httpMethod = "POST"
     request.timeoutInterval = 5.5
