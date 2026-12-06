@@ -487,7 +487,9 @@ struct PetSpeechBubbleView: View {
         case .encourage(let text):
             let aiPrefix = "AI 识别放行 · "
             let isAIAllow = text.hasPrefix(aiPrefix)
+            let isCheckIn = text.contains("今日打卡已完成")
             let bodyText = isAIAllow ? String(text.dropFirst(aiPrefix.count)) : text
+            let deepGold = Color(red: 0.78, green: 0.50, blue: 0.05)
             HStack(spacing: 6) {
                 if isAIAllow {
                     HStack(spacing: 4) {
@@ -501,6 +503,13 @@ struct PetSpeechBubbleView: View {
                     .padding(.vertical, 3)
                     .background(Capsule().fill(p.statusFocusSoft))
                     .overlay(Capsule().stroke(p.statusFocus.opacity(0.35), lineWidth: 1))
+                } else if isCheckIn {
+                    Image(systemName: "sparkles")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(deepGold)
+                    Text("每日打卡")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(deepGold)
                 } else {
                     ThemedIcon(name: "companion", colorKey: "status_focus", size: 13)
                     Text("学习鼓励")
@@ -512,11 +521,23 @@ struct PetSpeechBubbleView: View {
                     ThemedIcon(name: "close", colorKey: "text_muted", size: 10)
                 }.buttonStyle(.plain)
             }
-            Text(bodyText)
-                .font(.system(size: 12.5, weight: .medium))
-                .foregroundStyle(p.textPrimary)
-                .lineSpacing(3)
-                .fixedSize(horizontal: false, vertical: true)
+            if let range = bodyText.range(of: #"看山币\s*\+\d+"#, options: .regularExpression) {
+                let before = String(bodyText[..<range.lowerBound])
+                let goldPart = String(bodyText[range])
+                let after = String(bodyText[range.upperBound...])
+                (Text(before).foregroundColor(p.textPrimary)
+                    + Text(goldPart).foregroundColor(deepGold).fontWeight(.bold)
+                    + Text(after).foregroundColor(p.textPrimary))
+                    .font(.system(size: 12.5, weight: .medium))
+                    .lineSpacing(3)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text(bodyText)
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(p.textPrimary)
+                    .lineSpacing(3)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
 
         case .distractionWarning(let stage, let text, let remain):
             HStack(spacing: 6) {

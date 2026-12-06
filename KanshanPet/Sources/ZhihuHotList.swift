@@ -613,53 +613,150 @@ final class DailyHotBubbleController {
     }
 }
 
-// MARK: - Coin Ledger Popover (看山币收支明细 · 精确到日)
+// MARK: - Coin Ledger Popover (看山币收支明细 · 精致账本版)
 
 struct CoinLedgerPopoverView: View {
     @ObservedObject var economy: EconomyStore
     @EnvironmentObject var theme: ThemeManager
 
     private var p: ThemePalette { theme.palette }
+    private let deepGold = Color(red: 0.78, green: 0.50, blue: 0.05)
+
+    private var totalIncome: Int {
+        economy.coinLedger.filter { $0.delta > 0 }.reduce(0) { $0 + $1.delta }
+    }
+
+    private var totalExpense: Int {
+        economy.coinLedger.filter { $0.delta < 0 }.reduce(0) { $0 + abs($1.delta) }
+    }
+
+    @ViewBuilder
+    private func coinIcon(size: CGFloat) -> some View {
+        if let img = theme.rewardImage("icon_reward_coin") {
+            Image(nsImage: img)
+                .resizable()
+                .interpolation(.high)
+                .aspectRatio(contentMode: .fit)
+                .frame(width: size, height: size)
+        } else {
+            Image(systemName: "circle.fill")
+                .font(.system(size: size * 0.75))
+                .foregroundStyle(deepGold)
+        }
+    }
+
+    private func categoryIcon(for entry: CoinLedgerEntry) -> (symbol: String, fg: Color, bg: Color) {
+        if entry.title.contains("打卡") {
+            return ("sparkles", deepGold, Color(red: 0.99, green: 0.95, blue: 0.85))
+        } else if entry.title.contains("专注") {
+            return ("book.closed.fill", Color(red: 0.25, green: 0.55, blue: 0.36), Color(red: 0.90, green: 0.96, blue: 0.91))
+        } else if entry.delta < 0 {
+            return ("bag.fill", Color(red: 0.78, green: 0.36, blue: 0.30), Color(red: 0.98, green: 0.92, blue: 0.91))
+        }
+        return ("star.fill", deepGold, Color(red: 0.98, green: 0.95, blue: 0.88))
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
+        VStack(alignment: .leading, spacing: 12) {
+            // Warm Balance Hero Card
+            HStack(spacing: 12) {
+                ZStack {
+                    Circle()
+                        .fill(Color(red: 0.99, green: 0.94, blue: 0.82))
+                        .frame(width: 40, height: 40)
+                    coinIcon(size: 24)
+                }
+
                 VStack(alignment: .leading, spacing: 2) {
                     Text("看山币明细")
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(p.textPrimary)
-                    Text("记录每一笔收入与支出")
-                        .font(.system(size: 11))
+                        .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(p.textMuted)
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        Text("\(economy.coins)")
+                            .font(.system(size: 22, weight: .bold, design: .rounded).monospacedDigit())
+                            .foregroundStyle(p.textPrimary)
+                        coinIcon(size: 15)
+                            .offset(y: 1)
+                    }
                 }
+
                 Spacer()
-                Text("\(economy.coins) 币")
-                    .font(.system(size: 13, weight: .bold).monospacedDigit())
-                    .foregroundStyle(p.accentPrimary)
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 4)
-                    .background(Capsule().fill(p.accentSoft))
+
+                if !economy.coinLedger.isEmpty {
+                    VStack(alignment: .trailing, spacing: 3) {
+                        HStack(spacing: 3) {
+                            Text("收入")
+                                .font(.system(size: 10))
+                                .foregroundStyle(p.textMuted)
+                            Text("+\(totalIncome)")
+                                .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                                .foregroundStyle(deepGold)
+                        }
+                        HStack(spacing: 3) {
+                            Text("支出")
+                                .font(.system(size: 10))
+                                .foregroundStyle(p.textMuted)
+                            Text("-\(totalExpense)")
+                                .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                                .foregroundStyle(p.textSecondary)
+                        }
+                    }
+                }
             }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .background(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: [Color(red: 0.995, green: 0.975, blue: 0.935), p.bgCard],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .stroke(deepGold.opacity(0.22), lineWidth: 1)
+            )
 
-            Divider().overlay(p.borderSubtle)
-
+            // Crisp Ledger List Container
             if economy.coinLedger.isEmpty {
                 VStack(spacing: 6) {
+                    coinIcon(size: 28)
+                        .opacity(0.75)
                     Text("暂无收支记录")
-                        .font(.system(size: 12.5, weight: .medium))
+                        .font(.system(size: 12.5, weight: .semibold))
                         .foregroundStyle(p.textSecondary)
-                    Text("每日登录打卡、完成专注或购买物品后会自动记在这里")
+                    Text("每日打卡、完成专注或购买物品后会自动记在这里")
                         .font(.system(size: 11))
                         .foregroundStyle(p.textMuted)
                         .multilineTextAlignment(.center)
                 }
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 28)
+                .padding(.vertical, 30)
+                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(p.bgCard))
+                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(p.borderSubtle, lineWidth: 0.9))
             } else {
                 ScrollView {
-                    LazyVStack(spacing: 7) {
-                        ForEach(economy.coinLedger) { entry in
+                    LazyVStack(spacing: 0) {
+                        ForEach(Array(economy.coinLedger.enumerated()), id: \.element.id) { idx, entry in
+                            let cat = categoryIcon(for: entry)
+                            if idx > 0 {
+                                Divider()
+                                    .overlay(p.borderSubtle.opacity(0.7))
+                                    .padding(.leading, 48)
+                            }
                             HStack(spacing: 10) {
+                                ZStack {
+                                    Circle()
+                                        .fill(cat.bg)
+                                        .frame(width: 30, height: 30)
+                                    Image(systemName: cat.symbol)
+                                        .font(.system(size: 12, weight: .semibold))
+                                        .foregroundStyle(cat.fg)
+                                }
+
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(entry.title)
                                         .font(.system(size: 12.5, weight: .medium))
@@ -669,22 +766,28 @@ struct CoinLedgerPopoverView: View {
                                         .font(.system(size: 10.5).monospacedDigit())
                                         .foregroundStyle(p.textMuted)
                                 }
+
                                 Spacer(minLength: 8)
-                                Text(entry.delta > 0 ? "+\(entry.delta)" : "\(entry.delta)")
-                                    .font(.system(size: 13, weight: .bold).monospacedDigit())
-                                    .foregroundStyle(entry.delta > 0 ? Color(red: 0.24, green: 0.56, blue: 0.34) : Color(red: 0.80, green: 0.34, blue: 0.28))
+
+                                HStack(spacing: 4) {
+                                    Text(entry.delta > 0 ? "+\(entry.delta)" : "\(entry.delta)")
+                                        .font(.system(size: 13.5, weight: .bold, design: .rounded).monospacedDigit())
+                                        .foregroundStyle(entry.delta > 0 ? deepGold : Color(red: 0.78, green: 0.35, blue: 0.30))
+                                    coinIcon(size: 14)
+                                }
                             }
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 7)
-                            .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(p.bgCardSubtle))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 10)
                         }
                     }
                 }
-                .frame(maxHeight: 280)
+                .frame(maxHeight: 268)
+                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(p.bgCard))
+                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(p.borderSubtle, lineWidth: 0.9))
             }
         }
         .padding(14)
-        .frame(width: 300)
+        .frame(width: 332)
         .background(p.bgPanel)
     }
 }
