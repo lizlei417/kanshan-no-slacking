@@ -134,6 +134,15 @@ struct SettingsContentView: View {
                         )
                         toggleTile("待机自主动作", "空闲时眨眼、摇尾巴或小睡", isOn: model.binding(\.autonomy), p: p)
                         toggleTile("分级声音提醒", "专注分心与完成时播放提示音", isOn: model.binding(\.sound), p: p)
+                        toggleTile(
+                            "每日热榜问候",
+                            "每天首次进入桌面推送 3 条知乎热榜",
+                            isOn: Binding(
+                                get: { ZhihuHotStore.shared.dailyGreetingEnabled },
+                                set: { ZhihuHotStore.shared.dailyGreetingEnabled = $0 }
+                            ),
+                            p: p
+                        )
                     }
 
                     if !model.message.isEmpty {

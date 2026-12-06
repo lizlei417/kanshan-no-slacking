@@ -23,9 +23,10 @@ enum MainSection: String, CaseIterable, Identifiable {
     case create = "新建任务"
     case records = "学习记录"
     case room = "看山小屋"
-    case settings = "设置与主题"
     case collection = "收集图鉴"
     case friends = "好友列表"
+    case hotList = "今日热榜"
+    case settings = "设置与主题"
 
     var id: String { rawValue }
 
@@ -35,9 +36,10 @@ enum MainSection: String, CaseIterable, Identifiable {
         case .create: return "task"
         case .records: return "stats"
         case .room: return "room"
-        case .settings: return "settings"
         case .collection: return "gallery"
         case .friends: return "friends"
+        case .hotList: return "lookup"
+        case .settings: return "settings"
         }
     }
 }
@@ -306,6 +308,8 @@ struct FocusHome: View {
                 resources: resources,
                 onOpenShop: { router.showShop = true }
             )
+        case .hotList:
+            ZhihuHotListView(router: router)
         case .settings:
             SettingsContentView(model: controls)
         case .collection, .friends:

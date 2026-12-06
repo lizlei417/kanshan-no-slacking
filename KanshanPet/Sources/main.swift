@@ -16,6 +16,7 @@ final class App: NSObject, NSApplicationDelegate {
     let collection = CollectionStore.shared
     let roomLayout = RoomLayoutStore.shared
     lazy var overlay = PetOverlayCoordinator(focus: focus, theme: theme, desktop: desktop, prefs: prefs)
+    @MainActor private lazy var dailyHotBubble = DailyHotBubbleController()
 
     private var activeSearch: SearchWindow?
     var search: SearchWindow {
@@ -254,6 +255,7 @@ final class App: NSObject, NSApplicationDelegate {
             } else if focus.awaitingRecovery {
                 home()
             }
+            maybePresentDailyHotGreeting()
         }
         loginWindow.onLogoutFailed = { [weak self] in
             guard let self, self.cloudSave.canWrite else { return }
@@ -264,6 +266,7 @@ final class App: NSObject, NSApplicationDelegate {
             desktopUnlocked = false
             accountSuspended = false
             didAutoOpenHomeForSession = false
+            dailyHotBubble.dismiss()
             activeSearch?.shutdown()
             activeSearch?.panel.close()
             activeSearch = nil
@@ -645,6 +648,41 @@ final class App: NSObject, NSApplicationDelegate {
             }
         case .busyEating, .busyFull, .suppressedByPriority:
             break
+        }
+    }
+
+    @MainActor private func maybePresentDailyHotGreeting() {
+        let store = ZhihuHotStore.shared
+        guard store.shouldShowDailyGreetingToday, focus.current == nil else { return }
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(900))
+            await store.refresh(force: false)
+            guard let self,
+                  self.desktopUnlocked,
+                  self.focus.current == nil,
+                  !self.coStudyVisibleRoom,
+                  self.desktop.panel.isVisible,
+                  store.shouldShowDailyGreetingToday,
+                  !store.items.isEmpty else { return }
+            let screenVisible = self.desktop.panel.screen?.visibleFrame ?? NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+            store.markDailyGreetingShownToday()
+            self.dailyHotBubble.show(
+                items: Array(store.items.prefix(3)),
+                anchorFrame: self.desktop.panel.frame,
+                screenVisible: screenVisible,
+                theme: self.theme,
+                topMost: self.prefs.top,
+                onStartFocus: { [weak self] in
+                    guard let self else { return }
+                    self.router.openCreate()
+                    self.home()
+                },
+                onOpenFullList: { [weak self] in
+                    guard let self else { return }
+                    self.router.section = .hotList
+                    self.home()
+                }
+            )
         }
     }
 
