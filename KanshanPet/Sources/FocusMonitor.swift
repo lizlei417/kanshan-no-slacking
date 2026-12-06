@@ -158,7 +158,7 @@ enum ChromeReader {
           end repeat
       end repeat
       return rows
-      """ : "set w to front window\nset t to active tab of w\nreturn {URL of t, id of w, id of t}"
+      """ : "set w to front window\nset t to active tab of w\nreturn {URL of t, id of w, id of t, title of t}"
     let script = readScripts[listing] ?? scriptFor(body)
     readScripts[listing] = script
     return try execute(script)

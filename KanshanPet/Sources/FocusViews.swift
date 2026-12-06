@@ -518,6 +518,26 @@ private struct HomeOverviewSection: View {
                             Text("累计分心 \(clockText(r.violations))（\(r.episodes) 次）· 资料查阅已用 \(clockText(r.research)) · 剩余查阅额度 \(clockText(r.quota))")
                                 .font(.system(size: 12).monospacedDigit())
                                 .foregroundStyle(p.textSecondary)
+                        }
+                        if r.aiSemanticJudge {
+                            HStack(spacing: 6) {
+                                Image(systemName: "sparkles")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundStyle(p.accentPrimary)
+                                if let decision = model.activeSemanticDecision {
+                                    Text(decision.verdict == .study
+                                        ? "AI 语义放行：\(decision.reason)"
+                                        : "AI 识别分心：\(decision.reason)")
+                                        .font(.system(size: 11.5, weight: .medium))
+                                        .foregroundStyle(decision.verdict == .study ? p.statusFocus : p.statusWarning)
+                                        .lineLimit(1)
+                                } else {
+                                    Text("AI 语义防摸鱼已开启，自动识别 Chrome 网页是否与任务相关")
+                                        .font(.system(size: 11.5))
+                                        .foregroundStyle(p.textMuted)
+                                        .lineLimit(1)
+                                }
+                            }
                         } else {
                             Text("当前为无白名单纯专注计时模式，切换任意应用或网页均不累积分心。")
                                 .font(.system(size: 12))
@@ -991,6 +1011,7 @@ struct TaskCreationSection: View {
     @State private var mode = FocusMode.both
     @State private var research = true
     @State private var auto = false
+    @State private var semanticAI = true
     @State private var appPicker = false
     @State private var tabPicker = false
     @State private var exact = false
@@ -1260,6 +1281,42 @@ struct TaskCreationSection: View {
                                             }
                                         }
                                     }
+
+                                    // AI Semantic Anti-Slacking Switch
+                                    HStack(alignment: .center, spacing: 10) {
+                                        VStack(alignment: .leading, spacing: 3) {
+                                            HStack(spacing: 6) {
+                                                Image(systemName: "sparkles")
+                                                    .font(.system(size: 11.5, weight: .semibold))
+                                                    .foregroundStyle(p.accentPrimary)
+                                                Text("AI 语义防摸鱼")
+                                                    .font(.system(size: 12.5, weight: .semibold))
+                                                    .foregroundStyle(p.textPrimary)
+                                                Text("智能识别")
+                                                    .font(.system(size: 10, weight: .semibold))
+                                                    .foregroundStyle(p.accentPrimary)
+                                                    .padding(.horizontal, 6)
+                                                    .padding(.vertical, 1.5)
+                                                    .background(Capsule().fill(p.accentSoft))
+                                            }
+                                            Text("读取 Chrome 网页标题，自动放行 B站/知乎等平台的学习内容，识别摸鱼则温和提醒（断网自动回退白名单）。")
+                                                .font(.system(size: 11))
+                                                .foregroundStyle(p.textMuted)
+                                                .fixedSize(horizontal: false, vertical: true)
+                                        }
+                                        Spacer(minLength: 8)
+                                        ThemedSwitch(isOn: $semanticAI)
+                                    }
+                                    .padding(.horizontal, 11)
+                                    .padding(.vertical, 9)
+                                    .background(
+                                        RoundedRectangle(cornerRadius: p.radiusCard, style: .continuous)
+                                            .fill(semanticAI ? p.accentSoft.opacity(0.45) : p.bgCard.opacity(0.65))
+                                    )
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: p.radiusCard, style: .continuous)
+                                            .stroke(semanticAI ? p.accentMedium.opacity(0.55) : p.borderSubtle, lineWidth: 1)
+                                    )
                                 }
                             }
                         }
@@ -1464,6 +1521,7 @@ struct TaskCreationSection: View {
         rules = tpl.sites
         research = tpl.researchAllowed
         auto = tpl.autoReturn
+        semanticAI = tpl.aiSemanticJudge
         router.reuseTemplate = nil
     }
 
@@ -1535,8 +1593,10 @@ struct TaskCreationSection: View {
 
         let effectiveApps: Set<String> = mode == .sites ? [] : selected
         let effectiveSites: Set<SiteRule> = mode == .apps ? [] : rules
+        let effectiveSemanticAI = mode != .apps && semanticAI
         let hasApps = !effectiveApps.isEmpty
         let hasSites = !effectiveSites.isEmpty
+        let hasSiteSupervision = hasSites || effectiveSemanticAI
 
         let launchRun = {
             guard model.current == nil else { return }
@@ -1549,7 +1609,8 @@ struct TaskCreationSection: View {
                     apps: effectiveApps,
                     sites: effectiveSites,
                     researchAllowed: research,
-                    autoReturn: auto
+                    autoReturn: auto,
+                    aiSemanticJudge: effectiveSemanticAI
                 )
             )
             if model.current != nil {
@@ -1557,8 +1618,8 @@ struct TaskCreationSection: View {
             }
         }
 
-        // Case 1: Completely no whitelist -> secondary confirmation modal
-        if !hasApps && !hasSites {
+        // Case 1: Completely no whitelist & no AI semantic supervision -> secondary confirmation modal
+        if !hasApps && !hasSiteSupervision {
             router.presentConfirm(
                 ConfirmModalConfig(
                     title: "不设置白名单吗？",
@@ -1573,13 +1634,13 @@ struct TaskCreationSection: View {
             return
         }
 
-        // Case 2: Joint mode ("应用＋网站") with only ONE whitelist filled -> lightweight confirmation modal
-        if mode == .both && (!hasApps || !hasSites) {
-            if hasApps && !hasSites {
+        // Case 2: Joint mode ("应用＋网站") with only ONE supervision dimension filled -> lightweight confirmation modal
+        if mode == .both && (!hasApps || !hasSiteSupervision) {
+            if hasApps && !hasSiteSupervision {
                 router.presentConfirm(
                     ConfirmModalConfig(
                         title: "仅监督已选应用吗？",
-                        message: "当前未设置网站白名单，本次将仅对已选本机应用进行监督，不限制网页访问。",
+                        message: "当前未设置网站白名单或 AI 语义防摸鱼，本次将仅对已选本机应用进行监督，不限制网页访问。",
                         petState: "checklist",
                         cancelTitle: "返回设置",
                         confirmTitle: "继续开始",
@@ -1590,8 +1651,10 @@ struct TaskCreationSection: View {
             } else {
                 router.presentConfirm(
                     ConfirmModalConfig(
-                        title: "仅监督已选网站吗？",
-                        message: "当前未设置应用白名单，本次将仅对 Chrome 网站进行监督，使用其他应用时自动暂停计时。",
+                        title: effectiveSemanticAI && !hasSites ? "开启 Chrome AI 语义监督吗？" : "仅监督已选网站吗？",
+                        message: effectiveSemanticAI && !hasSites
+                            ? "当前未选本机应用，本次将通过 AI 语义识别 Chrome 网页是学习还是摸鱼，使用其他应用时自动暂停计时。"
+                            : "当前未设置应用白名单，本次将仅对 Chrome 网站进行监督，使用其他应用时自动暂停计时。",
                         petState: "checklist",
                         cancelTitle: "返回设置",
                         confirmTitle: "继续开始",

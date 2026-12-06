@@ -13,13 +13,18 @@ final class FocusManager: ObservableObject {
   private var dismissedPage: SiteRule?
   private var promptCooldown = 0.0
   var reminder = "", lastStage = -1
-  var foreground = "", url = ""
+  var foreground = "", url = "", pageTitle = ""
   /// Published supervision state seen by UI, bubbles, floating timer, and pet animation.
   /// During the 5-second silent observation buffer, this stays `.study` while `rawAttention` is `.violation`.
   @Published private(set) var attention = Attention.neutral
   private(set) var rawAttention = Attention.neutral
+  @Published private(set) var activeSemanticDecision: SemanticFocusDecision?
   @Published var awaitingRecovery = false
   var updated: (() -> Void)?, settled: ((FocusRun) -> Void)?
+  var onSemanticAllowed: ((SemanticFocusDecision) -> Void)?
+  private let semanticJudge = FocusSemanticJudge()
+  private var semanticApprovedURLs = Set<String>()
+  private var announcedSemanticKeys = Set<String>()
   private var activity: NSObjectProtocol?
   private var timer: Timer?, stamp = ProcessInfo.processInfo.systemUptime, lastSave = 0.0
   private var locked = false, systemAsleep = false, displayAsleep = false, inactiveSession = false
@@ -119,9 +124,14 @@ final class FocusManager: ObservableObject {
     history = ledger?.history ?? []
     awaitingRecovery = current != nil
     learningHistory.removeAll()
+    semanticJudge.reset()
+    semanticApprovedURLs.removeAll()
+    announcedSemanticKeys.removeAll()
+    activeSemanticDecision = nil
     dismissedPage = nil
     foreground = ""
     url = ""
+    pageTitle = ""
     message = ""
     status = "等待监督"
     rawAttention = .neutral
@@ -152,7 +162,7 @@ final class FocusManager: ObservableObject {
   }
   func start(_ r: FocusRun) {
     guard current == nil else { return }
-    if r.supervisesSites {
+    if !r.sites.isEmpty && r.mode != .apps {
       do {
         guard try ChromeReader.read().atIndex(1)?.stringValue != nil else {
           throw ChromeReader.failure("请打开 Chrome 网页。")
@@ -165,6 +175,11 @@ final class FocusManager: ObservableObject {
     message = ""
     current = r
     learningHistory.removeAll()
+    semanticJudge.reset()
+    semanticApprovedURLs.removeAll()
+    announcedSemanticKeys.removeAll()
+    activeSemanticDecision = nil
+    pageTitle = ""
     lastAutoReturn = -Double.infinity
     attempted = false
     save()
@@ -179,33 +194,76 @@ final class FocusManager: ObservableObject {
     let app = NSWorkspace.shared.frontmostApplication
     foreground = app?.bundleIdentifier ?? ""
     url = ""
+    pageTitle = ""
     var learningTab: ChromeReader.LearningTab?
     var state: Attention = .unknown
     var label = "无法识别前台应用"
     if locked || systemAsleep || displayAsleep || inactiveSession {
+      activeSemanticDecision = nil
       state = .neutral
       label = "屏幕暂停"
     } else if r.isUnmonitored {
+      activeSemanticDecision = nil
       state = .study
       label = "专注计时中"
     } else if foreground == Bundle.main.bundleIdentifier {
+      activeSemanticDecision = nil
       state = .neutral
       label = "桌宠面板 · 暂停"
     } else if foreground == ChromeReader.id && r.supervisesSites {
       do {
         let tab = try ChromeReader.read()
         url = tab.atIndex(1)?.stringValue ?? ""
+        pageTitle = tab.atIndex(4)?.stringValue ?? ""
         guard !url.isEmpty else { throw ChromeReader.failure("无法读取活动网址") }
         if let site = SiteRule(url, exact: true), r.sites.contains(where: { $0.allows(site) }) {
+          activeSemanticDecision = nil
           state = .study
           learningTab = ChromeReader.LearningTab(tab)
+        } else if r.aiSemanticJudge,
+                  let site = SiteRule(url, exact: true),
+                  !pageTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        {
+          let currentURL = url
+          let lookup = semanticJudge.lookupOrRequest(
+            task: r.name,
+            url: currentURL,
+            host: site.host,
+            title: pageTitle
+          ) { [weak self] _ in
+            self?.poll(allowAutoReturn: false)
+          }
+          switch lookup {
+          case .resolved(let decision):
+            activeSemanticDecision = decision
+            if decision.verdict == .study {
+              state = .study
+              learningTab = ChromeReader.LearningTab(tab)
+              semanticApprovedURLs.insert(currentURL)
+              let announceKey = "\(site.host)|\(decision.title)"
+              if announcedSemanticKeys.insert(announceKey).inserted {
+                onSemanticAllowed?(decision)
+              }
+            } else {
+              state = r.grant > 0 ? .research : .violation
+            }
+          case .pending, .fallback:
+            activeSemanticDecision = nil
+            state = r.grant > 0 ? .research : .violation
+          }
         } else if SiteRule(url, exact: true) != nil && r.grant > 0 {
+          activeSemanticDecision = nil
           state = .research
         } else {
+          activeSemanticDecision = nil
           state = .violation
         }
-      } catch { label = error.localizedDescription }
+      } catch {
+        activeSemanticDecision = nil
+        label = error.localizedDescription
+      }
     } else if !foreground.isEmpty {
+      activeSemanticDecision = nil
       if r.supervisesSites && browsers.contains(foreground) {
         label = "此浏览器无法监督，请返回 Chrome"
       } else if !r.supervisesApps {
@@ -375,7 +433,7 @@ final class FocusManager: ObservableObject {
     }
     func allowsSite(_ url: String) -> Bool {
       guard run.supervisesSites, let site = SiteRule(url, exact: true) else { return false }
-      return run.sites.contains { $0.allows(site) }
+      return run.sites.contains { $0.allows(site) } || semanticApprovedURLs.contains(url)
     }
     func activate(_ app: NSRunningApplication) -> Bool {
       guard !app.isTerminated, app.activate(options: [.activateIgnoringOtherApps]) else { return false }
@@ -493,6 +551,11 @@ final class FocusManager: ObservableObject {
     r.result = outcome
     history.insert(r, at: 0)
     current = nil
+    semanticJudge.reset()
+    semanticApprovedURLs.removeAll()
+    announcedSemanticKeys.removeAll()
+    activeSemanticDecision = nil
+    pageTitle = ""
     save()
     UserDefaults.standard.synchronize()
     lastCue = ""

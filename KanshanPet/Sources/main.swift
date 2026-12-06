@@ -510,6 +510,10 @@ final class App: NSObject, NSApplicationDelegate {
         focus.behavior = behavior
         focus.soundEnabled = { [weak self] in self?.prefs.sound == true }
         focus.updated = { [weak self] in self?.updateBadge() }
+        focus.onSemanticAllowed = { [weak self] decision in
+            guard let self, self.desktopUnlocked else { return }
+            self.overlay.state.showEncourage("AI 识别放行 · \(decision.bubble)", duration: 4.5)
+        }
         focus.settled = { [weak self] r in
             guard let self else { return }
             self.coStudySettledRun = (r, Date().addingTimeInterval(8))
