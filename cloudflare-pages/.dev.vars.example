@@ -1,0 +1,5 @@
+# Only for local Pages development. Put deployed secrets in Pages project settings.
+ZHIHU_ACCESS_SECRET=
+ZHIHU_PROVIDER_FREE_ONLY=0
+ZHIHU_ANSWER_ENABLED=0
+ZHIHU_ANSWER_MAX_CONCURRENCY=8

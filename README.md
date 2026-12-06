@@ -1,0 +1,78 @@
+# 看山不摸鱼 · macOS V0.7.1
+
+看山不摸鱼是少年先锋队为知乎黑客松第三季开发的原生 macOS 桌面陪伴工具。刘看山陪你专注，完成学习任务后获得奖励，用于投喂、布置小屋和收集动作。
+
+[产品官网](https://kanshan-no-slacking.pages.dev/) · [V0.7.1 正式发行](https://github.com/lizlei417/kanshan-no-slacking-releases/releases/tag/v0.7.1) · [下载通用 ZIP](https://github.com/lizlei417/kanshan-no-slacking-releases/releases/download/v0.7.1/Kanshan-No-Slacking-v0.7.1-macOS-Universal.zip) · [SHA-256 校验文件](https://github.com/lizlei417/kanshan-no-slacking-releases/releases/download/v0.7.1/Kanshan-No-Slacking-v0.7.1-macOS-Universal.zip.sha256)
+
+正式安装包支持 Apple 芯片和 Intel，最低 macOS 13。ZIP 解压后将 App 拖进「应用程序」。当前安装包采用 ad hoc 签名，首次启动请参阅 [Apple 的打开应用指引](https://support.apple.com/zh-hk/102445)。
+
+## 功能
+
+| 功能 | 使用方式 |
+| --- | --- |
+| 桌宠陪伴 | 透明桌面窗口支持拖动、点击不同部位和主题切换 |
+| 专注监督 | 支持纯计时、应用白名单与 Chrome 网站白名单。分心暂停主计时，回到白名单后逐秒回收分心值 |
+| 小屋养成 | 专注结算奖励看山币与经验，可购买食物、家具和装饰，收集桌宠动作 |
+| 问问看山 | 运行时可通过独立服务连接知乎站内搜索、全网搜索和流式 AI 直答 |
+| 知乎账号与共学 | 知乎 OAuth 登录后可邀请好友、加入自习室、查看共学状态并使用账号云存档 |
+
+## 技术架构
+
+```mermaid
+flowchart LR
+    Mac["原生 macOS · Swift / AppKit / SwiftUI"]
+    Local["设备本地 · 专注、养成、布局、图鉴"]
+    Search["Cloudflare Pages Functions + D1"]
+    Study["Supabase Edge Functions + PostgreSQL"]
+    Zhihu["知乎开放平台"]
+    Mac --> Local
+    Mac -->|"站内、全网、直答"| Search
+    Mac -->|"OAuth、共学、账号存档"| Study
+    Search --> Zhihu
+    Study --> Zhihu
+```
+
+- macOS 端本地运行桌宠、专注和养成。网站监督通过 macOS Apple Events 查询 Chrome 活动标签页。已有账号使用系统钥匙串保存本地会话。
+- 搜索与直答在 Cloudflare 上调用知乎服务，D1 协调用量和在途请求。项目凭证由服务端注入。
+- 共学和账号存档使用 Supabase Auth、Realtime、Edge Functions 与 Postgres。存档按账号隔离，使用版本号、写入租约与幂等请求处理同步。搜索内容和钥匙串数据不进入账号云存档。
+
+## 目录
+
+| 路径 | 内容 |
+| --- | --- |
+| `KanshanPet/Sources/` | Swift 客户端、搜索、OAuth 客户端、账号存档和共学 |
+| `KanshanPet/Config/` | 经济、图鉴和搜索模式配置 |
+| `KanshanPet/Tests/` | 本地逻辑、协议及客户端测试 |
+| `cloudflare-pages/` | Pages Functions、D1 迁移与搜索/直答测试 |
+| `backend/` | Edge Functions、Postgres 迁移、共学协议与合同测试 |
+| `scripts/` | Mac 本地回归入口 |
+
+## 从源码验证
+
+在安装了 Xcode Command Line Tools 的 Mac 上可直接编译检查源码，并运行核心用例。服务端用例使用 Node.js 24 和锁定依赖。
+
+```sh
+(cd KanshanPet && xcrun swiftc -target "$(uname -m)-apple-macos13.0" -typecheck Sources/*.swift)
+./scripts/run_regression_tests.sh
+(cd cloudflare-pages && npm ci && npm run check && node --test test/*.test.mjs)
+(cd backend && npm ci && npm test)
+```
+
+## 从源码构建 Mac 应用
+
+准备已获使用许可、与 V0.7.1 运行清单兼容的桌宠及共学资源。桌宠资源根目录包含 `manifest.json`、动画帧、效果和 UI 目录。共学资源根目录包含 `manifest.json` 和场景帧。使用 Python 3 处理已准备好的优化资源。仅从高清原始包转换时需要另装 Pillow。
+
+```sh
+cp .env.example .env
+# 编辑 .env，填入授权素材路径。图标和自有开发服务可选。
+set -a
+. ./.env
+set +a
+./KanshanPet/build.sh release
+```
+
+构建输出位于 `KanshanPet/dist/`，使用独立开发版应用标识。源码快照不分发配套素材。评委可以先运行无素材测试，或用官网下载的正式发行包体验完整功能。开发服务配置见 [Cloudflare Pages](cloudflare-pages/README.md) 和 [Supabase 后端](backend/README.md)。
+
+## 权利与署名
+
+本仓库的源码授权由组员确认后生效。刘看山角色、知乎标识及相关视觉与衍生素材按各自的权利范围使用。[源码与素材授权说明](docs/RIGHTS.md) · [第三方依赖与许可证](THIRD_PARTY_NOTICES.md)

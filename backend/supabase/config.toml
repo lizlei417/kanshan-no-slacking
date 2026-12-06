@@ -1,0 +1,24 @@
+project_id = "kanshan-co-study-development"
+
+[api]
+enabled = true
+port = 54341
+
+[db]
+port = 54342
+major_version = 17
+
+[studio]
+port = 54343
+
+[auth]
+enabled = true
+site_url = "http://localhost:54343"
+enable_signup = false
+jwt_expiry = 900
+
+[functions.co-study]
+verify_jwt = false
+
+[functions.zhihu-oauth]
+verify_jwt = false

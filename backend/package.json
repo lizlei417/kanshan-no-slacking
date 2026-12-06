@@ -1,0 +1,13 @@
+{
+  "name": "kanshan-co-study",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/contract/*.test.mjs"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.5.1",
+    "ajv": "8.20.0",
+    "ajv-formats": "3.0.1"
+  }
+}

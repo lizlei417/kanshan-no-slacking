@@ -1,0 +1,12 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "kanshan-search-development",
+  "compatibility_date": "2026-12-02",
+  "pages_build_output_dir": "./public",
+  "d1_databases": [{
+    "binding": "SEARCH_DB",
+    "database_name": "your-development-d1-name",
+    "database_id": "00000000-0000-0000-0000-000000000000",
+    "migrations_dir": "./migrations"
+  }]
+}

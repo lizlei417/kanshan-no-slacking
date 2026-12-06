@@ -1,0 +1,358 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Kanshan co-study v1 event",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "event_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "type": {
+          "enum": [
+            "friend.request_updated",
+            "friend.relationship_updated",
+            "friend.presence_updated",
+            "room.invite_updated",
+            "scene.entitlement_updated"
+          ]
+        },
+        "version": {
+          "const": 1
+        },
+        "occurred_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "expires_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "data": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "event_id",
+        "type",
+        "version",
+        "occurred_at",
+        "expires_at",
+        "data"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "event_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "type": {
+          "enum": [
+            "room.members_updated",
+            "room.scene_updated",
+            "room.closed"
+          ]
+        },
+        "version": {
+          "const": 1
+        },
+        "occurred_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "expires_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "room_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "room_version": {
+          "type": "integer"
+        },
+        "data": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "event_id",
+        "type",
+        "version",
+        "occurred_at",
+        "expires_at",
+        "room_id",
+        "room_version",
+        "data"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "event_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "type": {
+          "const": "focus.updated"
+        },
+        "version": {
+          "const": 1
+        },
+        "occurred_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "expires_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "room_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "room_version": {
+          "type": "integer"
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "user_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "focus": {
+              "type": "object",
+              "properties": {
+                "generation": {
+                  "type": "integer"
+                },
+                "seq": {
+                  "type": "integer"
+                },
+                "focus_epoch": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "phase": {
+                  "enum": [
+                    "ready",
+                    "focusing",
+                    "distracted",
+                    "warning",
+                    "break",
+                    "succeeded",
+                    "failed"
+                  ]
+                },
+                "quality": {
+                  "enum": [
+                    null,
+                    "normal",
+                    "perfect"
+                  ]
+                },
+                "elapsed_seconds": {
+                  "type": "integer"
+                },
+                "advancing": {
+                  "type": "boolean"
+                },
+                "sampled_at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "animation_id": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "anim.study.write",
+                        "anim.study.read_turn",
+                        "anim.study.type",
+                        "anim.study.read_note",
+                        "anim.study.think",
+                        "anim.study.organize",
+                        "anim.warning.concerned",
+                        "anim.warning.urgent"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "activity": {
+                  "enum": [
+                    "research"
+                  ]
+                }
+              },
+              "required": [
+                "generation",
+                "seq",
+                "focus_epoch",
+                "phase",
+                "quality",
+                "elapsed_seconds",
+                "advancing",
+                "sampled_at"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "user_id",
+            "focus"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "event_id",
+        "type",
+        "version",
+        "occurred_at",
+        "expires_at",
+        "room_id",
+        "room_version",
+        "data"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "event_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "type": {
+          "const": "interaction.sent"
+        },
+        "version": {
+          "const": 1
+        },
+        "occurred_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "expires_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "room_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "room_version": {
+          "type": "integer"
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "sender_user_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "target_user_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "kind": {
+              "type": "string"
+            },
+            "content_id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "sender_user_id",
+            "target_user_id",
+            "kind",
+            "content_id"
+          ],
+          "additionalProperties": false,
+          "oneOf": [
+            {
+              "properties": {
+                "kind": {
+                  "const": "phrase"
+                },
+                "content_id": {
+                  "enum": [
+                    "phrase.cheer",
+                    "phrase.no_slacking",
+                    "phrase.take_break",
+                    "phrase.keep_going",
+                    "phrase.well_done",
+                    "phrase.good_work"
+                  ]
+                }
+              }
+            },
+            {
+              "properties": {
+                "kind": {
+                  "const": "emote"
+                },
+                "content_id": {
+                  "enum": [
+                    "emote.cheer",
+                    "emote.spark",
+                    "emote.wave",
+                    "emote.rest",
+                    "emote.blush",
+                    "emote.applause",
+                    "emote.heart",
+                    "emote.sleepy",
+                    "emote.sad",
+                    "emote.celebrate",
+                    "emote.peek",
+                    "emote.remind",
+                    "emote.well_done",
+                    "emote.flower"
+                  ]
+                }
+              }
+            },
+            {
+              "properties": {
+                "kind": {
+                  "const": "poke"
+                },
+                "content_id": {
+                  "enum": [
+                    "poke.nudge",
+                    "poke.greet"
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      },
+      "required": [
+        "event_id",
+        "type",
+        "version",
+        "occurred_at",
+        "expires_at",
+        "room_id",
+        "room_version",
+        "data"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}

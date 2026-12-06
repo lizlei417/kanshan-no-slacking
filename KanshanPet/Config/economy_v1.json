@@ -1,0 +1,333 @@
+{
+  "schemaVersion": 1,
+  "specVersion": "V0.4-Economy-V1.0",
+  "initialAssets": {
+    "coins": 100,
+    "exp": 0,
+    "intimacy": 0,
+    "ownedFurnitureIDs": [
+      "furniture_desk",
+      "furniture_chair",
+      "furniture_bed"
+    ],
+    "placedFurnitureIDs": [
+      "furniture_desk",
+      "furniture_chair",
+      "furniture_bed"
+    ],
+    "foodInventory": {
+      "food_milk": 1,
+      "food_cookie": 1
+    }
+  },
+  "focusRewardRates": {
+    "perfectCoinsPerMinute": 3,
+    "normalCoinsPerMinute": 2,
+    "unmonitoredCoinsPerMinute": 2,
+    "failedCoinsPerMinute": 0,
+    "earlyCoinsPerMinute": 0,
+    "perfectExpPerMinute": 1,
+    "normalExpPerMinute": 1,
+    "unmonitoredExpPerMinute": 1,
+    "failedExpPerMinute": 0,
+    "earlyExpPerMinute": 0
+  },
+  "growthLevels": [
+    { "level": 1, "requiredExp": 0, "title": "初次见面" },
+    { "level": 2, "requiredExp": 60, "title": "学习搭子" },
+    { "level": 3, "requiredExp": 180, "title": "熟悉的朋友" },
+    { "level": 4, "requiredExp": 360, "title": "默契伙伴" },
+    { "level": 5, "requiredExp": 600, "title": "专注同桌" },
+    { "level": 6, "requiredExp": 900, "title": "知心好友" },
+    { "level": 7, "requiredExp": 1500, "title": "自律伙伴" },
+    { "level": 8, "requiredExp": 2400, "title": "星光同伴" },
+    { "level": 9, "requiredExp": 4200, "title": "最佳搭档" },
+    { "level": 10, "requiredExp": 7200, "title": "一路有你" }
+  ],
+  "intimacyStages": [
+    { "stage": 1, "requiredIntimacy": 0, "title": "初次认识" },
+    { "stage": 2, "requiredIntimacy": 20, "title": "开始熟悉" },
+    { "stage": 3, "requiredIntimacy": 60, "title": "喜欢和你待在一起" },
+    { "stage": 4, "requiredIntimacy": 120, "title": "亲密伙伴" },
+    { "stage": 5, "requiredIntimacy": 240, "title": "最信任的朋友" },
+    { "stage": 6, "requiredIntimacy": 480, "title": "永远的学习搭子" }
+  ],
+  "furnitureCatalog": [
+    {
+      "id": "furniture_desk",
+      "name": "橡木书桌",
+      "shopCategory": "furniture",
+      "group": "initial",
+      "price": 0,
+      "comfort": 20,
+      "initiallyOwned": true,
+      "assetPath": "furniture/furniture_desk.png",
+      "sceneAssetPath": "scene_furniture/furniture_desk_scene.png"
+    },
+    {
+      "id": "furniture_chair",
+      "name": "木质椅子",
+      "shopCategory": "furniture",
+      "group": "initial",
+      "price": 0,
+      "comfort": 10,
+      "initiallyOwned": true,
+      "assetPath": "furniture/furniture_chair.png",
+      "sceneAssetPath": "scene_furniture/furniture_chair_scene.png"
+    },
+    {
+      "id": "furniture_bed",
+      "name": "暖木单人床",
+      "shopCategory": "furniture",
+      "group": "initial",
+      "price": 0,
+      "comfort": 30,
+      "initiallyOwned": true,
+      "assetPath": "furniture/furniture_bed.png",
+      "sceneAssetPath": "scene_furniture/furniture_bed_scene.png"
+    },
+    {
+      "id": "deco_potted_plant",
+      "name": "绿植盆栽",
+      "shopCategory": "decoration",
+      "group": "basic_decoration",
+      "price": 100,
+      "comfort": 10,
+      "initiallyOwned": false,
+      "assetPath": "decorations/deco_potted_plant.png",
+      "sceneAssetPath": "scene_furniture/deco_potted_plant_scene.png"
+    },
+    {
+      "id": "deco_pillow",
+      "name": "格纹抱枕",
+      "shopCategory": "decoration",
+      "group": "basic_decoration",
+      "price": 100,
+      "comfort": 10,
+      "initiallyOwned": false,
+      "assetPath": "decorations/deco_pillow.png",
+      "sceneAssetPath": null
+    },
+    {
+      "id": "deco_vase",
+      "name": "鲜花花瓶",
+      "shopCategory": "decoration",
+      "group": "basic_decoration",
+      "price": 140,
+      "comfort": 14,
+      "initiallyOwned": false,
+      "assetPath": "decorations/deco_vase.png",
+      "sceneAssetPath": null
+    },
+    {
+      "id": "deco_wall_art",
+      "name": "风景挂画",
+      "shopCategory": "decoration",
+      "group": "basic_decoration",
+      "price": 180,
+      "comfort": 18,
+      "initiallyOwned": false,
+      "assetPath": "decorations/deco_wall_art.png",
+      "sceneAssetPath": null
+    },
+    {
+      "id": "furniture_lamp",
+      "name": "暖光台灯",
+      "shopCategory": "furniture",
+      "group": "practical_furniture",
+      "price": 220,
+      "comfort": 22,
+      "initiallyOwned": false,
+      "assetPath": "furniture/furniture_lamp.png",
+      "sceneAssetPath": "scene_furniture/furniture_lamp_scene.png"
+    },
+    {
+      "id": "furniture_rug",
+      "name": "编织地毯",
+      "shopCategory": "furniture",
+      "group": "practical_furniture",
+      "price": 280,
+      "comfort": 28,
+      "initiallyOwned": false,
+      "assetPath": "furniture/furniture_rug.png",
+      "sceneAssetPath": "scene_furniture/furniture_rug_scene.png"
+    },
+    {
+      "id": "deco_curtain",
+      "name": "布艺窗帘",
+      "shopCategory": "furniture",
+      "group": "practical_furniture",
+      "price": 300,
+      "comfort": 30,
+      "initiallyOwned": false,
+      "assetPath": "decorations/deco_curtain.png",
+      "sceneAssetPath": null
+    },
+    {
+      "id": "furniture_bookshelf",
+      "name": "实木书架",
+      "shopCategory": "furniture",
+      "group": "large_furniture",
+      "price": 480,
+      "comfort": 48,
+      "initiallyOwned": false,
+      "assetPath": "furniture/furniture_bookshelf.png",
+      "sceneAssetPath": "scene_furniture/furniture_bookshelf_scene.png"
+    },
+    {
+      "id": "furniture_sofa",
+      "name": "奶油沙发",
+      "shopCategory": "furniture",
+      "group": "large_furniture",
+      "price": 650,
+      "comfort": 65,
+      "initiallyOwned": false,
+      "assetPath": "furniture/furniture_sofa.png",
+      "sceneAssetPath": "scene_furniture/furniture_sofa_scene.png"
+    },
+    {
+      "id": "prop_pencil",
+      "name": "铅笔",
+      "shopCategory": "decoration",
+      "group": "study_prop",
+      "price": 40,
+      "comfort": 4,
+      "initiallyOwned": false,
+      "assetPath": "decorations/prop_pencil.png",
+      "sceneAssetPath": null
+    },
+    {
+      "id": "prop_notebook",
+      "name": "笔记本",
+      "shopCategory": "decoration",
+      "group": "study_prop",
+      "price": 80,
+      "comfort": 8,
+      "initiallyOwned": false,
+      "assetPath": "decorations/prop_notebook.png",
+      "sceneAssetPath": null
+    },
+    {
+      "id": "prop_book",
+      "name": "书本",
+      "shopCategory": "decoration",
+      "group": "study_prop",
+      "price": 100,
+      "comfort": 10,
+      "initiallyOwned": false,
+      "assetPath": "decorations/prop_book.png",
+      "sceneAssetPath": null
+    },
+    {
+      "id": "prop_alarm_clock",
+      "name": "小闹钟",
+      "shopCategory": "decoration",
+      "group": "study_prop",
+      "price": 140,
+      "comfort": 14,
+      "initiallyOwned": false,
+      "assetPath": "decorations/prop_alarm_clock.png",
+      "sceneAssetPath": null
+    },
+    {
+      "id": "prop_schoolbag",
+      "name": "棕色书包",
+      "shopCategory": "decoration",
+      "group": "study_prop",
+      "price": 180,
+      "comfort": 18,
+      "initiallyOwned": false,
+      "assetPath": "decorations/prop_schoolbag.png",
+      "sceneAssetPath": null
+    },
+    {
+      "id": "prop_laptop",
+      "name": "笔记本电脑",
+      "shopCategory": "decoration",
+      "group": "study_prop",
+      "price": 400,
+      "comfort": 40,
+      "initiallyOwned": false,
+      "assetPath": "decorations/prop_laptop.png",
+      "sceneAssetPath": null
+    }
+  ],
+  "foodCatalog": [
+    {
+      "id": "food_milk",
+      "name": "热牛奶",
+      "price": 10,
+      "intimacyGain": 2,
+      "assetPath": "food/food_milk.png",
+      "isDrink": true
+    },
+    {
+      "id": "food_apple",
+      "name": "红苹果",
+      "price": 10,
+      "intimacyGain": 2,
+      "assetPath": "food/food_apple.png",
+      "isDrink": false
+    },
+    {
+      "id": "food_bread",
+      "name": "面包",
+      "price": 15,
+      "intimacyGain": 3,
+      "assetPath": "food/food_bread.png",
+      "isDrink": false
+    },
+    {
+      "id": "food_cookie",
+      "name": "曲奇",
+      "price": 20,
+      "intimacyGain": 4,
+      "assetPath": "food/food_cookie.png",
+      "isDrink": false
+    },
+    {
+      "id": "food_onigiri",
+      "name": "饭团",
+      "price": 25,
+      "intimacyGain": 5,
+      "assetPath": "food/food_onigiri.png",
+      "isDrink": false
+    },
+    {
+      "id": "food_pudding",
+      "name": "布丁",
+      "price": 30,
+      "intimacyGain": 6,
+      "assetPath": "food/food_pudding.png",
+      "isDrink": false
+    },
+    {
+      "id": "food_sandwich",
+      "name": "三明治",
+      "price": 40,
+      "intimacyGain": 8,
+      "assetPath": "food/food_sandwich.png",
+      "isDrink": false
+    },
+    {
+      "id": "food_strawberry_cake",
+      "name": "草莓蛋糕",
+      "price": 50,
+      "intimacyGain": 10,
+      "assetPath": "food/food_strawberry_cake.png",
+      "isDrink": false
+    }
+  ],
+  "sceneShop": {
+    "priceRevision": "scene-prices-20261205",
+    "trust": "limited-local-wallet",
+    "items": [
+      { "id": "scene.mountain_study", "name": "山间自习室", "price": 0 },
+      { "id": "scene.quiet_library", "name": "静谧图书馆", "price": 240 },
+      { "id": "scene.corner_cafe", "name": "街角咖啡厅", "price": 300 },
+      { "id": "scene.rainy_study", "name": "雨夜书房", "price": 300 },
+      { "id": "scene.sakura_courtyard", "name": "樱花庭院", "price": 360 },
+      { "id": "scene.snow_cabin", "name": "雪山木屋", "price": 360 }
+    ]
+  }
+}

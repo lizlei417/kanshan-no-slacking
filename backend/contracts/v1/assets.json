@@ -1,0 +1,71 @@
+{
+  "scenes": [
+    "scene.mountain_study",
+    "scene.quiet_library",
+    "scene.corner_cafe",
+    "scene.rainy_study",
+    "scene.sakura_courtyard",
+    "scene.snow_cabin"
+  ],
+  "phrases": [
+    "phrase.cheer",
+    "phrase.no_slacking",
+    "phrase.take_break",
+    "phrase.keep_going",
+    "phrase.well_done",
+    "phrase.good_work"
+  ],
+  "emotes": [
+    "emote.cheer",
+    "emote.spark",
+    "emote.wave",
+    "emote.rest",
+    "emote.blush",
+    "emote.applause",
+    "emote.heart",
+    "emote.sleepy",
+    "emote.sad",
+    "emote.celebrate",
+    "emote.peek",
+    "emote.remind",
+    "emote.well_done",
+    "emote.flower"
+  ],
+  "study_animations": [
+    "anim.study.write",
+    "anim.study.read_turn",
+    "anim.study.type",
+    "anim.study.read_note",
+    "anim.study.think",
+    "anim.study.organize"
+  ],
+  "candidate_animations": [
+    "anim.idle.seated",
+    "anim.study.write",
+    "anim.study.read_turn",
+    "anim.study.type",
+    "anim.study.read_note",
+    "anim.study.think",
+    "anim.study.organize",
+    "anim.distracted.look_around",
+    "anim.distracted.daydream",
+    "anim.distracted.phone",
+    "anim.warning.concerned",
+    "anim.warning.urgent",
+    "anim.break.stretch",
+    "anim.break.nap",
+    "anim.social.startled",
+    "anim.social.pat_happy",
+    "anim.social.nudged",
+    "anim.social.look_peer",
+    "anim.social.clap",
+    "anim.social.blush",
+    "anim.result.success",
+    "anim.result.perfect",
+    "anim.result.failed"
+  ],
+  "poke": [
+    "poke.greet",
+    "poke.nudge"
+  ]
+}
