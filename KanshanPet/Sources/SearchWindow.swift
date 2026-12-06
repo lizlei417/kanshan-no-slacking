@@ -17,6 +17,7 @@ final class SearchWindow: NSObject, NSWindowDelegate {
     private var lastPet = CGRect.null
     private var lastArea = CGRect.null
     var reservedFrames: () -> [CGRect] = { [] }
+    var suppressHover: () -> Bool = { false }
     private var lastReserved = [CGRect]()
     private var resizing = false
     private var petPressOrigin: CGPoint?
@@ -122,7 +123,7 @@ final class SearchWindow: NSObject, NSWindowDelegate {
         }
     }
     private func tick() {
-        guard desktop.panel.isVisible, desktop.panel.isOnActiveSpace else { dismiss(); return }
+        guard desktop.panel.isVisible, desktop.panel.isOnActiveSpace, !suppressHover() else { dismiss(); return }
         let point = NSEvent.mouseLocation
         let pet = desktop.panel.frame
         let area = desktop.panel.screen?.visibleFrame ?? NSScreen.main?.visibleFrame ?? pet

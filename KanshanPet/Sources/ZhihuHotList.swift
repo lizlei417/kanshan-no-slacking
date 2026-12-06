@@ -540,21 +540,25 @@ final class DailyHotBubbleController {
         theme: ThemeManager,
         topMost: Bool,
         onStartFocus: @escaping () -> Void,
-        onOpenFullList: @escaping () -> Void
+        onOpenFullList: @escaping () -> Void,
+        onDismissed: @escaping () -> Void = {}
     ) {
         dismiss()
         let content = DailyHotGreetingBubbleView(
             items: items,
             onStartFocus: { [weak self] in
                 self?.dismiss()
+                onDismissed()
                 onStartFocus()
             },
             onOpenFullList: { [weak self] in
                 self?.dismiss()
+                onDismissed()
                 onOpenFullList()
             },
             onDismiss: { [weak self] in
                 self?.dismiss()
+                onDismissed()
             }
         )
         .environmentObject(theme)
@@ -590,8 +594,97 @@ final class DailyHotBubbleController {
         panel = p
     }
 
+    func reposition(anchorFrame: NSRect, screenVisible: NSRect) {
+        guard let p = panel, p.isVisible else { return }
+        let w = p.frame.width
+        let h = p.frame.height
+        var x = anchorFrame.midX - w / 2
+        x = max(screenVisible.minX + 10, min(screenVisible.maxX - w - 10, x))
+        var y = anchorFrame.maxY + 2
+        if y + h > screenVisible.maxY - 10 {
+            y = max(screenVisible.minY + 10, anchorFrame.minY - h - 2)
+        }
+        p.setFrameOrigin(NSPoint(x: x, y: y))
+    }
+
     func dismiss() {
         panel?.orderOut(nil)
         panel = nil
+    }
+}
+
+// MARK: - Coin Ledger Popover (看山币收支明细 · 精确到日)
+
+struct CoinLedgerPopoverView: View {
+    @ObservedObject var economy: EconomyStore
+    @EnvironmentObject var theme: ThemeManager
+
+    private var p: ThemePalette { theme.palette }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("看山币明细")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(p.textPrimary)
+                    Text("记录每一笔收入与支出")
+                        .font(.system(size: 11))
+                        .foregroundStyle(p.textMuted)
+                }
+                Spacer()
+                Text("\(economy.coins) 币")
+                    .font(.system(size: 13, weight: .bold).monospacedDigit())
+                    .foregroundStyle(p.accentPrimary)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 4)
+                    .background(Capsule().fill(p.accentSoft))
+            }
+
+            Divider().overlay(p.borderSubtle)
+
+            if economy.coinLedger.isEmpty {
+                VStack(spacing: 6) {
+                    Text("暂无收支记录")
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(p.textSecondary)
+                    Text("每日登录打卡、完成专注或购买物品后会自动记在这里")
+                        .font(.system(size: 11))
+                        .foregroundStyle(p.textMuted)
+                        .multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 28)
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 7) {
+                        ForEach(economy.coinLedger) { entry in
+                            HStack(spacing: 10) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(entry.title)
+                                        .font(.system(size: 12.5, weight: .medium))
+                                        .foregroundStyle(p.textPrimary)
+                                        .lineLimit(1)
+                                    Text(entry.date)
+                                        .font(.system(size: 10.5).monospacedDigit())
+                                        .foregroundStyle(p.textMuted)
+                                }
+                                Spacer(minLength: 8)
+                                Text(entry.delta > 0 ? "+\(entry.delta)" : "\(entry.delta)")
+                                    .font(.system(size: 13, weight: .bold).monospacedDigit())
+                                    .foregroundStyle(entry.delta > 0 ? Color(red: 0.24, green: 0.56, blue: 0.34) : Color(red: 0.80, green: 0.34, blue: 0.28))
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 7)
+                            .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(p.bgCardSubtle))
+                        }
+                    }
+                }
+                .frame(maxHeight: 280)
+            }
+        }
+        .padding(14)
+        .frame(width: 300)
+        .background(p.bgPanel)
     }
 }

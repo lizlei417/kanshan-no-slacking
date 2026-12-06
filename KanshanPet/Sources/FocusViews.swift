@@ -165,7 +165,7 @@ struct FocusHome: View {
                     Text("看山陪你学")
                         .font(.system(size: 14.5, weight: .bold))
                         .foregroundStyle(p.textPrimary)
-                    Text("macOS 桌宠 V0.7 候选")
+                    Text("macOS 桌宠")
                         .font(.system(size: 11))
                         .foregroundStyle(p.textMuted)
                 }

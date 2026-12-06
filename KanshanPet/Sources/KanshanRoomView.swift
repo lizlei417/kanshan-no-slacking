@@ -2377,6 +2377,7 @@ struct KanshanRoomView: View {
     @State private var activeTrayTab: RoomTrayTab = .snacks
     @State private var stageFrameInRoot: CGRect = .zero
     @State private var feedBubbleTimer: Timer? = nil
+    @State private var showCoinLedger: Bool = false
     #if DEBUG
     @State private var showHitboxDebug: Bool = false
     #endif
@@ -3131,30 +3132,40 @@ struct KanshanRoomView: View {
 
         return ThemedCard(subtle: true, padding: 8) {
             HStack(spacing: 10) {
-                // 1. Coins
-                HStack(spacing: 6) {
-                    if let coinImg = theme.rewardImage("icon_reward_coin") {
-                        Image(nsImage: coinImg)
-                            .resizable()
-                            .interpolation(.high)
-                            .aspectRatio(contentMode: .fit)
-                            .frame(width: 20, height: 20)
-                    } else {
-                        ThemedIcon(name: "coin", colorKey: "accent_primary", size: 15)
+                // 1. Coins (clickable -> coin income/expense ledger)
+                Button {
+                    showCoinLedger.toggle()
+                } label: {
+                    HStack(spacing: 6) {
+                        if let coinImg = theme.rewardImage("icon_reward_coin") {
+                            Image(nsImage: coinImg)
+                                .resizable()
+                                .interpolation(.high)
+                                .aspectRatio(contentMode: .fit)
+                                .frame(width: 20, height: 20)
+                        } else {
+                            ThemedIcon(name: "coin", colorKey: "accent_primary", size: 15)
+                        }
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("看山币")
+                                .font(.system(size: 9.5, weight: .medium))
+                                .foregroundStyle(p.textMuted)
+                            Text("\(economy.coins)")
+                                .font(.system(size: 13.5, weight: .bold).monospacedDigit())
+                                .foregroundStyle(p.textPrimary)
+                        }
                     }
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("看山币")
-                            .font(.system(size: 9.5, weight: .medium))
-                            .foregroundStyle(p.textMuted)
-                        Text("\(economy.coins)")
-                            .font(.system(size: 13.5, weight: .bold).monospacedDigit())
-                            .foregroundStyle(p.textPrimary)
-                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(RoundedRectangle(cornerRadius: p.radiusTag).fill(p.isCozySim ? p.slotBg : p.bgCard))
+                    .overlay(RoundedRectangle(cornerRadius: p.radiusTag).stroke(p.borderSubtle, lineWidth: 1))
                 }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-                .background(RoundedRectangle(cornerRadius: p.radiusTag).fill(p.isCozySim ? p.slotBg : p.bgCard))
-                .overlay(RoundedRectangle(cornerRadius: p.radiusTag).stroke(p.borderSubtle, lineWidth: 1))
+                .buttonStyle(.plain)
+                .help("点击查看看山币收支明细")
+                .popover(isPresented: $showCoinLedger, arrowEdge: .bottom) {
+                    CoinLedgerPopoverView(economy: economy)
+                        .environmentObject(theme)
+                }
 
                 // 2. Growth Level & EXP Progress
                 HStack(spacing: 7) {

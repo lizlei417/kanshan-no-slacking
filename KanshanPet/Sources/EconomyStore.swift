@@ -20,6 +20,28 @@ struct LevelUpNotice: Identifiable, Equatable {
     let newTitle: String
 }
 
+struct CoinLedgerEntry: Codable, Identifiable, Equatable {
+    let id: UUID
+    let date: String // yyyy-MM-dd
+    let title: String
+    let delta: Int
+
+    init(id: UUID = UUID(), date: String = Self.todayString(), title: String, delta: Int) {
+        self.id = id
+        self.date = date
+        self.title = title
+        self.delta = delta
+    }
+
+    static func todayString() -> String {
+        let f = DateFormatter()
+        f.calendar = Calendar(identifier: .gregorian)
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd"
+        return f.string(from: Date())
+    }
+}
+
 /// Persistent, transactional economy & nurture store (coins, EXP/level, intimacy, comfort, inventory, migration).
 final class EconomyStore: ObservableObject {
     static let shared = EconomyStore()
@@ -303,6 +325,10 @@ final class EconomyStore: ObservableObject {
         }
         state = next
         persist()
+        if grant.coinsAwarded > 0 {
+            let label = run.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            recordCoinLedger(title: label.isEmpty ? "完成专注任务" : "完成专注 · \(label)", delta: grant.coinsAwarded)
+        }
         if grant.didLevelUp {
             let info = EconomyEngine.levelInfo(for: state.totalExp, config: config)
             latestLevelUp = LevelUpNotice(
@@ -322,10 +348,12 @@ final class EconomyStore: ObservableObject {
         defer { isTransacting = false }
 
         var next = state
+        let beforeCoins = state.coins
         let result = EconomyEngine.purchaseFurniture(itemID, state: &next, config: config)
-        if case .success = result {
+        if case .success(let item, _) = result {
             state = next
             persist()
+            recordCoinLedger(title: "购买家具 · \(item.name)", delta: next.coins - beforeCoins)
             // Purchased furniture enters the Furniture Warehouse automatically (not placed yet -> comfort unchanged)
             layoutStore.registerPurchasedFurniture(itemID, ownedIDs: Set(state.ownedFurnitureIDs))
             syncComfort(with: layoutStore.placedItems.map(\.id))
@@ -340,10 +368,12 @@ final class EconomyStore: ObservableObject {
         defer { isTransacting = false }
 
         var next = state
+        let beforeCoins = state.coins
         let result = EconomyEngine.purchaseFood(foodID, state: &next, config: config)
-        if case .success = result {
+        if case .success(let food, _, _) = result {
             state = next
             persist()
+            recordCoinLedger(title: "购买零食 · \(food.name)", delta: next.coins - beforeCoins)
         }
         return result
     }
@@ -389,7 +419,46 @@ final class EconomyStore: ObservableObject {
         next.coins -= cost
         state = next
         persist()
+        recordCoinLedger(title: "看山币支出", delta: -cost)
         return .success(remainingCoins: EconomyEngine.spendableCoins(state))
+    }
+
+    @discardableResult
+    func claimDailyCheckIn(bonus: Int = 100) -> Bool {
+        let key = "kanshan.dailyCheckIn.lastDate"
+        let today = CoinLedgerEntry.todayString()
+        guard AccountSaveStorage.defaults.string(forKey: key) != today else { return false }
+        guard !isTransacting else { return false }
+        isTransacting = true
+        defer { isTransacting = false }
+        var next = state
+        next.coins += max(0, bonus)
+        state = next
+        AccountSaveStorage.defaults.set(today, forKey: key)
+        persist()
+        recordCoinLedger(title: "每日登录打卡", delta: bonus)
+        return true
+    }
+
+    private static let coinLedgerKey = "kanshan.coin.ledger.v1"
+
+    var coinLedger: [CoinLedgerEntry] {
+        guard let data = AccountSaveStorage.defaults.data(forKey: Self.coinLedgerKey),
+              let entries = try? JSONDecoder().decode([CoinLedgerEntry].self, from: data) else {
+            return []
+        }
+        return entries
+    }
+
+    func recordCoinLedger(title: String, delta: Int) {
+        guard delta != 0 else { return }
+        var list = coinLedger
+        list.insert(CoinLedgerEntry(title: title, delta: delta), at: 0)
+        if list.count > 200 { list = Array(list.prefix(200)) }
+        if let data = try? JSONEncoder().encode(list) {
+            AccountSaveStorage.defaults.set(data, forKey: Self.coinLedgerKey)
+        }
+        objectWillChange.send()
     }
 
     @discardableResult

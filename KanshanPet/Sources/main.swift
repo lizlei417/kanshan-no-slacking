@@ -27,6 +27,9 @@ final class App: NSObject, NSApplicationDelegate {
             return [self.overlay.bubblePanel, self.overlay.timerPanel]
                 .compactMap { $0 }.filter(\.isVisible).map { $0.frame.insetBy(dx: -3, dy: -3) }
         }
+        window.suppressHover = { [weak self] in
+            MainActor.assumeIsolated { self?.dailyHotBubble.isVisible == true }
+        }
         activeSearch = window
         return window
     }
@@ -487,7 +490,12 @@ final class App: NSObject, NSApplicationDelegate {
             object: desktop.panel,
             queue: .main
         ) { [weak self] _ in
-            self?.overlay.layout()
+            guard let self else { return }
+            self.overlay.layout()
+            MainActor.assumeIsolated {
+                let visible = self.desktop.panel.screen?.visibleFrame ?? NSScreen.main?.visibleFrame ?? self.desktop.panel.frame
+                self.dailyHotBubble.reposition(anchorFrame: self.desktop.panel.frame, screenVisible: visible)
+            }
         }
 
         // Synchronize room ownership, derived comfort, and existing collection achievements on launch
@@ -651,9 +659,21 @@ final class App: NSObject, NSApplicationDelegate {
         }
     }
 
+    @MainActor private func claimDailyCheckInAndGreet() {
+        if economy.claimDailyCheckIn(bonus: 100) {
+            overlay.state.showEncourage("叮！今日打卡已完成，看山币 +100～", duration: 5.5)
+        }
+    }
+
     @MainActor private func maybePresentDailyHotGreeting() {
         let store = ZhihuHotStore.shared
-        guard store.shouldShowDailyGreetingToday, focus.current == nil else { return }
+        guard focus.current == nil else { return }
+        if !store.shouldShowDailyGreetingToday {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
+                MainActor.assumeIsolated { self?.claimDailyCheckInAndGreet() }
+            }
+            return
+        }
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .milliseconds(900))
             await store.refresh(force: false)
@@ -661,9 +681,11 @@ final class App: NSObject, NSApplicationDelegate {
                   self.desktopUnlocked,
                   self.focus.current == nil,
                   !self.coStudyVisibleRoom,
-                  self.desktop.panel.isVisible,
-                  store.shouldShowDailyGreetingToday,
-                  !store.items.isEmpty else { return }
+                  self.desktop.panel.isVisible else { return }
+            guard store.shouldShowDailyGreetingToday, !store.items.isEmpty else {
+                self.claimDailyCheckInAndGreet()
+                return
+            }
             let screenVisible = self.desktop.panel.screen?.visibleFrame ?? NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
             store.markDailyGreetingShownToday()
             self.dailyHotBubble.show(
@@ -681,6 +703,9 @@ final class App: NSObject, NSApplicationDelegate {
                     guard let self else { return }
                     self.router.section = .hotList
                     self.home()
+                },
+                onDismissed: { [weak self] in
+                    self?.claimDailyCheckInAndGreet()
                 }
             )
         }
