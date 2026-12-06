@@ -1,7 +1,7 @@
 import { json, type Env } from "../_search";
 
 interface BuddyEnv extends Env {
-  AI?: Ai;
+  AI?: BuddyBinding;
 }
 
 type Persona = "gentle" | "strict" | "funny";
@@ -33,8 +33,18 @@ interface BuddyResult {
   poke: boolean;
 }
 
-const PRIMARY_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast" as keyof AiModels;
-const FALLBACK_MODEL = "@cf/meta/llama-3.1-8b-instruct-fast" as keyof AiModels;
+const PRIMARY_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
+const FALLBACK_MODEL = "@cf/meta/llama-3.1-8b-instruct-fast";
+
+type BuddyModel = typeof PRIMARY_MODEL | typeof FALLBACK_MODEL;
+
+interface BuddyBinding {
+  run(model: BuddyModel, input: {
+    messages: { role: "system" | "user"; content: string }[];
+    max_tokens: number;
+    temperature: number;
+  }): Promise<unknown>;
+}
 
 const VALID_EMOTES = new Set([
   "emote.cheer",
@@ -175,7 +185,7 @@ function parseReply(raw: string, trigger: Trigger): BuddyResult | null {
   }
 }
 
-async function runModel(ai: Ai, model: keyof AiModels, input: BuddyInput): Promise<BuddyResult | null> {
+async function runModel(ai: BuddyBinding, model: BuddyModel, input: BuddyInput): Promise<BuddyResult | null> {
   const system = [
     "你是《看山不摸鱼》双人自习室里的 AI 学习同桌（刘看山形象）。",
     PERSONA_PROMPT[input.persona],
@@ -201,7 +211,7 @@ async function runModel(ai: Ai, model: keyof AiModels, input: BuddyInput): Promi
     ],
     max_tokens: 96,
     temperature: 0.7,
-  } as BaseAiTextGeneration);
+  });
   return parseReply(extractText(rawOutput), input.trigger);
 }
 
@@ -212,7 +222,7 @@ export const onRequest: PagesFunction<BuddyEnv> = async ({ request, env }) => {
   const input = await parseInput(request);
   if (!input) return json({ Code: 10001 }, 400);
 
-  for (const model of [PRIMARY_MODEL, FALLBACK_MODEL]) {
+  for (const model of [PRIMARY_MODEL, FALLBACK_MODEL] as const) {
     try {
       const result = await runModel(env.AI, model, input);
       if (result) {
