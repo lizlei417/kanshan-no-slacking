@@ -49,16 +49,16 @@ final class PetOverlayState: ObservableObject {
     private var lastTaskID: UUID? = nil
 
     static let dailyLines = [
-        "摸摸头～今天想一起专注做什么呢？",
+        "谢邀，今天想和看山一起专注攻克什么问题呢？",
         "我就在桌面陪着你，双击我可以打开主面板哦。",
-        "慢慢来没关系，需要进入专注状态随时叫我。",
+        "遇到不懂的知识，随时点「问问看山」查知乎干货～",
         "喝口水伸个懒腰，状态好了我们再出发吧～"
     ]
 
     static let encourageLines = [
-        "保持这个节奏，我在旁边安安静静陪你学。",
-        "状态很稳哦！一节一节推进，很快就会有收获。",
-        "专注的样子真棒，继续加油，看山一直在线。"
+        "谢邀，状态很稳！一节一节推进，很快就会有收获。",
+        "保持这个节奏，看山在旁边安安静静陪你学。",
+        "专注的样子真棒，这篇干货看完你就是高赞选手～"
     ]
 
     var onLayoutNeeded: (() -> Void)?
@@ -91,7 +91,7 @@ final class PetOverlayState: ObservableObject {
             showTransient(
                 .focusComplete(
                     title: grant?.didLevelUp == true ? "完美专注 · 升级啦！" : "完美专注达成！",
-                    detail: "「\(run.name)」全程零分心完成（有效 \(eff)）。\(rewardSuffix)",
+                    detail: "「\(run.name)」全程零分心完成（有效 \(eff)）。\(rewardSuffix) 本题满分，去知乎放松逛一圈吧～",
                     perfect: true
                 ),
                 duration: 7.5
@@ -100,7 +100,7 @@ final class PetOverlayState: ObservableObject {
             showTransient(
                 .focusComplete(
                     title: grant?.didLevelUp == true ? "专注完成 · 升级啦！" : "专注任务完成啦",
-                    detail: "「\(run.name)」已完成（有效 \(eff)）。\(rewardSuffix)",
+                    detail: "「\(run.name)」已完成（有效 \(eff)）。\(rewardSuffix) 本题已答完，可以安心休息一下啦～",
                     perfect: false
                 ),
                 duration: 7.5

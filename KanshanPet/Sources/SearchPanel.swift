@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 enum SearchDialog { case actions, rename, delete }
@@ -8,6 +9,9 @@ final class SearchPresentation: ObservableObject {
     @Published var menuAnchor: CGRect = .zero
     var target = UUID()
     @Published var name = ""
+    #if DEBUG
+    @Published var debugZhihuHover = false
+    #endif
     func open(_ dialog: SearchDialog, for session: SearchConversation, anchor: CGRect? = nil) {
         target = session.id
         name = session.title
@@ -32,6 +36,7 @@ struct SearchPanel: View {
     @State private var ellipsisFrames: [UUID: CGRect] = [:]
     @State private var isComposing = false
     @State private var suggestions: [String] = []
+    @State private var zhihuHovered = false
     private var p: ThemePalette { theme.palette }
     private var s: SearchConversation { history.current }
     var body: some View {
@@ -46,18 +51,22 @@ struct SearchPanel: View {
                             Divider()
                         }
                         VStack(spacing: 0) {
-                            HStack {
-                                icon("history", "历史对话", toggle)
-                                Spacer()
+                            ZStack {
                                 Text("问问看山").font(.system(size: 16, weight: .semibold))
                                     .padding(.horizontal, 10).padding(.vertical, 3)
                                     .background { if p.isCozySim, let oak = theme.cozyTexture("tex_wood_oak") { TiledTextureView(image: oak).clipShape(Capsule()).overlay(Capsule().stroke(p.woodDark)) } }
                                     .background(alignment: .bottom) {
                                         if p.isJournal { Rectangle().fill(p.accentMedium.opacity(0.35)).frame(width: 74, height: 6).rotationEffect(.degrees(-2)) }
                                     }
-                                Spacer()
-                                icon("add", "新建对话") { history.new() }
-                            }.padding(.horizontal, 13).frame(height: 51)
+                                HStack {
+                                    HStack(spacing: 4) {
+                                        icon("history", "历史对话", toggle)
+                                        zhihuHomeButton
+                                    }
+                                    Spacer()
+                                    icon("add", "新建对话") { history.new() }
+                                }
+                            }.padding(.horizontal, 13).frame(height: 51).zIndex(20)
                             Divider()
                             if let notice = history.storageNotice { Text(notice).font(.caption).padding(5) }
                             if s.turns.isEmpty {
@@ -89,6 +98,65 @@ struct SearchPanel: View {
     private func icon(_ name: String, _ label: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) { ThemedIcon(name: name, size: 18).frame(width: 32, height: 30).contentShape(Rectangle()) }
             .buttonStyle(SearchToolStyle(p: p)).help(label).accessibilityLabel(label)
+    }
+
+    private var zhihuHomeButton: some View {
+        let zhihuBlue = Color(red: 5 / 255, green: 109 / 255, blue: 232 / 255)
+        #if DEBUG
+        let isHovered = zhihuHovered || presentation.debugZhihuHover
+        #else
+        let isHovered = zhihuHovered
+        #endif
+        return Button {
+            if let url = URL(string: "https://www.zhihu.com") {
+                NSWorkspace.shared.open(url)
+            }
+        } label: {
+            ZStack {
+                RoundedRectangle(cornerRadius: 4.5, style: .continuous)
+                    .fill(isHovered ? zhihuBlue : zhihuBlue.opacity(0.14))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 4.5, style: .continuous)
+                            .stroke(zhihuBlue.opacity(isHovered ? 0.95 : 0.45), lineWidth: 1)
+                    )
+                    .frame(width: 18, height: 18)
+                Text("知")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(isHovered ? Color.white : zhihuBlue)
+            }
+            .frame(width: 32, height: 30)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(SearchToolStyle(p: p))
+        .onHover { hovering in
+            withAnimation(.easeOut(duration: 0.14)) {
+                zhihuHovered = hovering
+            }
+        }
+        .overlay(alignment: .bottom) {
+            if isHovered {
+                Text("进入知乎")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(p.textPrimary)
+                    .fixedSize()
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .fill(p.bgCard)
+                            .shadow(color: Color.black.opacity(0.14), radius: 5, x: 0, y: 2)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .stroke(p.borderSubtle, lineWidth: 1)
+                    )
+                    .offset(y: 28)
+                    .allowsHitTesting(false)
+                    .transition(.opacity.combined(with: .scale(scale: 0.94, anchor: .top)))
+            }
+        }
+        .help("进入知乎")
+        .accessibilityLabel("进入知乎")
     }
 
     private var welcome: some View {

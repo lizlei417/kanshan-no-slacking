@@ -699,6 +699,7 @@ final class App: NSObject, NSApplicationDelegate {
         coStudy.focusSnapshot = { [weak self] in self?.coStudyFocus() ??
             CoStudyFocus(epoch: "00000000-0000-0000-0000-000000000000", phase: "ready", seconds: 0,
                          advancing: false, quality: nil, animation: nil) }
+        coStudy.activeTaskNameProvider = { [weak self] in self?.focus.current?.name }
         coStudy.restore()
         if let room = coStudy.room { coStudy.onRoom?(room) }
     }
