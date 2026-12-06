@@ -1,1 +1,1 @@
-{"version":1,"include":["/api/health","/api/search","/api/quota","/api/answer"],"exclude":[]}
+{"version":1,"include":["/api/health","/api/search","/api/quota","/api/answer","/api/focus-judge","/api/ai-buddy"],"exclude":[]}

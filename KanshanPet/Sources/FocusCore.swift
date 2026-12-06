@@ -71,6 +71,8 @@ struct FocusRun: Codable, Identifiable {
   var id = UUID(), start = Date(), end: Date?, result: Outcome?
   var name: String, duration: Double, limit: Double, mode: FocusMode, apps: Set<String>,
     sites: Set<SiteRule>, researchAllowed: Bool, autoReturn: Bool
+  /// When enabled, non-whitelisted Chrome tabs are semantically judged by AI using task name + page title.
+  var aiSemanticJudge: Bool = false
   var effective = 0.0, debt = 0.0, violations = 0.0, peak = 0.0, research = 0.0, grant = 0.0,
     episodes = 0, additions = 0
   var addedRules: [SiteRule]?
@@ -86,12 +88,13 @@ struct FocusRun: Codable, Identifiable {
   var isObservingViolation: Bool { !confirmedViolating && violationGraceElapsed > 0 }
   var quota: Double { max(0, duration / 12 - research) }
   var supervisesApps: Bool { mode != .sites && !apps.isEmpty }
-  var supervisesSites: Bool { mode != .apps && !sites.isEmpty }
+  var supervisesSites: Bool { mode != .apps && (!sites.isEmpty || aiSemanticJudge) }
   var isUnmonitored: Bool { !supervisesApps && !supervisesSites }
   var effectiveSupervisionLabel: String {
     if isUnmonitored { return "纯专注计时（无白名单）" }
-    if supervisesApps && supervisesSites { return FocusMode.both.rawValue }
-    return supervisesApps ? FocusMode.apps.rawValue : FocusMode.sites.rawValue
+    let aiSuffix = aiSemanticJudge && mode != .apps ? " · AI 语义" : ""
+    if supervisesApps && supervisesSites { return FocusMode.both.rawValue + aiSuffix }
+    return (supervisesApps ? FocusMode.apps.rawValue : FocusMode.sites.rawValue) + aiSuffix
   }
   var stage: Int {
     if debt == 0 { return 0 }
@@ -102,14 +105,14 @@ struct FocusRun: Codable, Identifiable {
 
   enum CodingKeys: String, CodingKey {
     case id, start, end, result, name, duration, limit, mode, apps, sites, researchAllowed,
-      autoReturn, effective, debt, violations, peak, research, grant, episodes, additions,
-      addedRules, elapsed, wasViolating, violationGraceElapsed, confirmedViolating,
+      autoReturn, aiSemanticJudge, effective, debt, violations, peak, research, grant, episodes,
+      additions, addedRules, elapsed, wasViolating, violationGraceElapsed, confirmedViolating,
       hadUnverifiedSupervision
   }
 
   init(
     name: String, duration: Double, limit: Double, mode: FocusMode, apps: Set<String>,
-    sites: Set<SiteRule>, researchAllowed: Bool, autoReturn: Bool
+    sites: Set<SiteRule>, researchAllowed: Bool, autoReturn: Bool, aiSemanticJudge: Bool = false
   ) {
     self.name = name
     self.duration = duration
@@ -119,6 +122,7 @@ struct FocusRun: Codable, Identifiable {
     self.sites = sites
     self.researchAllowed = researchAllowed
     self.autoReturn = autoReturn
+    self.aiSemanticJudge = aiSemanticJudge
   }
 
   init(from decoder: Decoder) throws {
@@ -135,6 +139,7 @@ struct FocusRun: Codable, Identifiable {
     sites = try c.decode(Set<SiteRule>.self, forKey: .sites)
     researchAllowed = try c.decode(Bool.self, forKey: .researchAllowed)
     autoReturn = try c.decode(Bool.self, forKey: .autoReturn)
+    aiSemanticJudge = try c.decodeIfPresent(Bool.self, forKey: .aiSemanticJudge) ?? false
     effective = try c.decodeIfPresent(Double.self, forKey: .effective) ?? 0.0
     debt = try c.decodeIfPresent(Double.self, forKey: .debt) ?? 0.0
     violations = try c.decodeIfPresent(Double.self, forKey: .violations) ?? 0.0

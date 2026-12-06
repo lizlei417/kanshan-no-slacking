@@ -49,16 +49,16 @@ final class PetOverlayState: ObservableObject {
     private var lastTaskID: UUID? = nil
 
     static let dailyLines = [
-        "摸摸头～今天想一起专注做什么呢？",
+        "谢邀，今天想和看山一起专注攻克什么问题呢？",
         "我就在桌面陪着你，双击我可以打开主面板哦。",
-        "慢慢来没关系，需要进入专注状态随时叫我。",
+        "遇到不懂的知识，随时点「问问看山」查知乎干货～",
         "喝口水伸个懒腰，状态好了我们再出发吧～"
     ]
 
     static let encourageLines = [
-        "保持这个节奏，我在旁边安安静静陪你学。",
-        "状态很稳哦！一节一节推进，很快就会有收获。",
-        "专注的样子真棒，继续加油，看山一直在线。"
+        "谢邀，状态很稳！一节一节推进，很快就会有收获。",
+        "保持这个节奏，看山在旁边安安静静陪你学。",
+        "专注的样子真棒，这篇干货看完你就是高赞选手～"
     ]
 
     var onLayoutNeeded: (() -> Void)?
@@ -91,7 +91,7 @@ final class PetOverlayState: ObservableObject {
             showTransient(
                 .focusComplete(
                     title: grant?.didLevelUp == true ? "完美专注 · 升级啦！" : "完美专注达成！",
-                    detail: "「\(run.name)」全程零分心完成（有效 \(eff)）。\(rewardSuffix)",
+                    detail: "「\(run.name)」全程零分心完成（有效 \(eff)）。\(rewardSuffix) 本题满分，去知乎放松逛一圈吧～",
                     perfect: true
                 ),
                 duration: 7.5
@@ -100,7 +100,7 @@ final class PetOverlayState: ObservableObject {
             showTransient(
                 .focusComplete(
                     title: grant?.didLevelUp == true ? "专注完成 · 升级啦！" : "专注任务完成啦",
-                    detail: "「\(run.name)」已完成（有效 \(eff)）。\(rewardSuffix)",
+                    detail: "「\(run.name)」已完成（有效 \(eff)）。\(rewardSuffix) 本题已答完，可以安心休息一下啦～",
                     perfect: false
                 ),
                 duration: 7.5
@@ -485,17 +485,34 @@ struct PetSpeechBubbleView: View {
                 .fixedSize(horizontal: false, vertical: true)
 
         case .encourage(let text):
+            let aiPrefix = "AI 识别放行 · "
+            let isAIAllow = text.hasPrefix(aiPrefix)
+            let bodyText = isAIAllow ? String(text.dropFirst(aiPrefix.count)) : text
             HStack(spacing: 6) {
-                ThemedIcon(name: "companion", colorKey: "status_focus", size: 13)
-                Text("学习鼓励")
-                    .font(.system(size: 11, weight: .semibold))
+                if isAIAllow {
+                    HStack(spacing: 4) {
+                        Image(systemName: "sparkles")
+                            .font(.system(size: 10.5, weight: .bold))
+                        Text("AI 识别放行")
+                            .font(.system(size: 11, weight: .bold))
+                    }
                     .foregroundStyle(p.statusFocus)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Capsule().fill(p.statusFocusSoft))
+                    .overlay(Capsule().stroke(p.statusFocus.opacity(0.35), lineWidth: 1))
+                } else {
+                    ThemedIcon(name: "companion", colorKey: "status_focus", size: 13)
+                    Text("学习鼓励")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(p.statusFocus)
+                }
                 Spacer(minLength: 4)
                 Button { overlay.clearTransient() } label: {
                     ThemedIcon(name: "close", colorKey: "text_muted", size: 10)
                 }.buttonStyle(.plain)
             }
-            Text(text)
+            Text(bodyText)
                 .font(.system(size: 12.5, weight: .medium))
                 .foregroundStyle(p.textPrimary)
                 .lineSpacing(3)
@@ -535,9 +552,11 @@ struct PetSpeechBubbleView: View {
             }
 
         case .temporaryLookup(let site, let quota, let researchAllowed, let debt, let limit):
+            let semanticSlack = (focus.activeSemanticDecision?.verdict == .slack && focus.activeSemanticDecision?.url == focus.url)
+                ? focus.activeSemanticDecision : nil
             HStack(spacing: 6) {
                 ThemedBadge(
-                    text: "检测到非白名单网页",
+                    text: semanticSlack != nil ? "AI 识别分心" : "检测到非白名单网页",
                     iconName: "lookup",
                     fg: p.statusLookup,
                     bg: p.statusLookupSoft,
@@ -562,10 +581,12 @@ struct PetSpeechBubbleView: View {
             }
 
             VStack(alignment: .leading, spacing: 3) {
-                Text("是在查资料吗？先告诉我你的选择～")
+                Text(semanticSlack?.bubble ?? "是在查资料吗？先告诉我你的选择～")
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(p.textPrimary)
-                Text("忽略提示继续浏览将累积分心（距超时 \(clockText(max(0, limit - debt)))）")
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(semanticSlack.map { "判定原因：\($0.reason) · 距超时 \(clockText(max(0, limit - debt)))" }
+                     ?? "忽略提示继续浏览将累积分心（距超时 \(clockText(max(0, limit - debt)))）")
                     .font(.system(size: 11))
                     .foregroundStyle(p.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)

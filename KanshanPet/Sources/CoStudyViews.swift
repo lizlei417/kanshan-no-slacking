@@ -89,15 +89,17 @@ struct CoStudyFriends: View {
     private var incomingCount: Int { incomingRequests.count }
 
     private var onlineCount: Int {
-        client.friends.filter { online($0) }.count
+        client.allFriends.filter { online($0) }.count
     }
 
     private var visibleFriends: [CoStudyClient.JSON] {
         let keyword = search.trimmingCharacters(in: .whitespacesAndNewlines)
-        return client.friends.filter { friend in
+        return client.allFriends.filter { friend in
             let isOnline = online(friend)
             let isFocusing = ["focusing", "distracted", "warning"].contains(friend["phase"] as? String ?? "")
-            let matchesText = keyword.isEmpty || nickname(friend).localizedCaseInsensitiveContains(keyword)
+            let matchesText = keyword.isEmpty
+                || nickname(friend).localizedCaseInsensitiveContains(keyword)
+                || ((friend["is_ai_buddy"] as? Bool == true) && "ai学伴同桌机器人".localizedCaseInsensitiveContains(keyword))
             let matchesStatus: Bool = {
                 switch filter {
                 case .all: return true
@@ -108,6 +110,9 @@ struct CoStudyFriends: View {
             }()
             return matchesText && matchesStatus
         }.sorted { lhs, rhs in
+            let lAI = lhs["is_ai_buddy"] as? Bool == true
+            let rAI = rhs["is_ai_buddy"] as? Bool == true
+            if lAI != rAI { return lAI }
             let lp = pinnedFriendIDs.firstIndex(of: lhs.studyUserID)
             let rp = pinnedFriendIDs.firstIndex(of: rhs.studyUserID)
             switch (lp, rp) {
@@ -166,7 +171,7 @@ struct CoStudyFriends: View {
 
             if client.me == nil {
                 signedOutView(p: p)
-            } else if client.friends.isEmpty {
+            } else if client.allFriends.isEmpty {
                 emptyFriendsView(p: p)
             } else {
                 ScrollView {
@@ -175,6 +180,22 @@ struct CoStudyFriends: View {
                             filteredEmptyView(p: p)
                         } else {
                             friendListContainer(p: p)
+                        }
+                        if client.friends.isEmpty && search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            HStack(spacing: 8) {
+                                Image(systemName: "person.2")
+                                    .font(.system(size: 11.5))
+                                    .foregroundStyle(p.textMuted)
+                                Text("已内置 AI 学伴随时陪你自习，也可以添加真人好友一起共学。")
+                                    .font(.system(size: 11.5))
+                                    .foregroundStyle(p.textMuted)
+                                Spacer(minLength: 6)
+                                Button("添加好友") { open(.add) }
+                                    .buttonStyle(ThemedButtonStyle(kind: .secondary, compact: true))
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 9)
+                            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(p.bgCardSubtle.opacity(0.65)))
                         }
                         feedbackBanner(p: p)
                     }
@@ -186,7 +207,7 @@ struct CoStudyFriends: View {
                 }
             }
 
-            if client.me == nil || client.friends.isEmpty {
+            if client.me == nil || client.allFriends.isEmpty {
                 feedbackBanner(p: p)
                     .padding(.horizontal, 26)
                     .padding(.bottom, 16)
@@ -307,7 +328,7 @@ struct CoStudyFriends: View {
                     .stroke(p.borderSubtle, lineWidth: p.isCozySim ? 1.3 : 1)
             )
 
-            if !client.friends.isEmpty {
+            if !client.allFriends.isEmpty {
                 Menu {
                     ForEach(StatusFilter.allCases, id: \.self) { option in
                         Button {
@@ -357,7 +378,7 @@ struct CoStudyFriends: View {
                     .accessibilityLabel(nickname(me))
             }
             HStack(spacing: 6) {
-                Text("好友 \(client.friends.count)")
+                Text("好友 \(client.allFriends.count)")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(p.textSecondary)
                 if onlineCount > 0 {
@@ -455,16 +476,19 @@ struct CoStudyFriends: View {
         TimelineView(.periodic(from: .now, by: 15)) { timeline in
             VStack(spacing: 0) {
                 ForEach(Array(visibleFriends.enumerated()), id: \.element.studyUserID) { idx, friend in
+                    let isAI = friend["is_ai_buddy"] as? Bool == true
                     CoStudyFriendRow(
                         friend: friend,
                         nickname: nickname(friend),
-                        statusText: friendStatus(friend, at: timeline.date),
-                        statusKind: friendStatusKind(friend),
-                        isPinned: pinnedFriendIDs.contains(friend.studyUserID),
+                        statusText: isAI ? (client.isAIBuddyRoom ? "正在自习室陪你共学 · \(client.aiBuddyPersona.title)" : "在线 · \(client.aiBuddyPersona.statusLine)") : friendStatus(friend, at: timeline.date),
+                        statusKind: isAI ? (client.isAIBuddyRoom ? .inRoom : .online) : friendStatusKind(friend),
+                        isPinned: !isAI && pinnedFriendIDs.contains(friend.studyUserID),
+                        isAIBuddy: isAI,
+                        aiPersona: client.aiBuddyPersona,
                         canInvite: client.canInvite(friend),
                         busy: client.busy,
                         inSameRoom: client.peerID == friend.studyUserID,
-                        avatarView: AnyView(avatar(friend, size: 40)),
+                        avatarView: isAI ? AnyView(aiBuddyAvatar(size: 40)) : AnyView(avatar(friend, size: 40)),
                         onTogglePin: {
                             withAnimation(.easeInOut(duration: 0.16)) {
                                 togglePinFriend(friend.studyUserID)
@@ -478,6 +502,9 @@ struct CoStudyFriends: View {
                         onRemove: {
                             removeFriend = friend
                             open(.remove)
+                        },
+                        onSelectPersona: { persona in
+                            client.setAIBuddyPersona(persona)
                         }
                     )
                     if idx < visibleFriends.count - 1 {
@@ -1171,6 +1198,26 @@ struct CoStudyFriends: View {
         return "添加好友"
     }
 
+    @ViewBuilder
+    private func aiBuddyAvatar(size: CGFloat) -> some View {
+        let p = theme.palette
+        ZStack {
+            Circle()
+                .fill(p.accentSoft)
+            if let img = theme.petStaticImage("reading") {
+                Image(nsImage: img)
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFit()
+                    .frame(width: size * 0.84, height: size * 0.84)
+            } else {
+                chatAvatar(size: size)
+            }
+        }
+        .frame(width: size, height: size)
+        .overlay(Circle().stroke(p.accentPrimary.opacity(0.32), lineWidth: 1.1))
+    }
+
     private func avatar(_ user: CoStudyClient.JSON, size: CGFloat = 40) -> some View {
         Group {
             if let raw = user["avatar_url"] as? String, let url = URL(string: raw), url.scheme == "https" {
@@ -1261,6 +1308,8 @@ private struct CoStudyFriendRow: View {
     let statusText: String
     let statusKind: FriendStatusKind
     let isPinned: Bool
+    var isAIBuddy: Bool = false
+    var aiPersona: AIBuddyPersona = .gentle
     let canInvite: Bool
     let busy: Bool
     let inSameRoom: Bool
@@ -1268,6 +1317,7 @@ private struct CoStudyFriendRow: View {
     let onTogglePin: () -> Void
     let onInvite: () -> Void
     let onRemove: () -> Void
+    var onSelectPersona: ((AIBuddyPersona) -> Void)? = nil
 
     @State private var hovering = false
     @State private var hoverMore = false
@@ -1299,12 +1349,24 @@ private struct CoStudyFriendRow: View {
             }
 
             VStack(alignment: .leading, spacing: 2.5) {
-                HStack(spacing: 4.5) {
+                HStack(spacing: 5) {
                     Text(nickname)
                         .font(.system(size: 13.5, weight: .semibold))
                         .foregroundStyle(statusKind == .offline ? p.textSecondary : p.textPrimary)
                         .lineLimit(1)
-                    if isPinned {
+                    if isAIBuddy {
+                        HStack(spacing: 3) {
+                            Image(systemName: "sparkles")
+                                .font(.system(size: 9, weight: .bold))
+                            Text("AI 学伴")
+                                .font(.system(size: 10, weight: .bold))
+                        }
+                        .foregroundStyle(p.accentPrimary)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 1.5)
+                        .background(Capsule().fill(p.accentSoft))
+                        .overlay(Capsule().stroke(p.accentPrimary.opacity(0.28), lineWidth: 0.8))
+                    } else if isPinned {
                         Image(systemName: "pin.fill")
                             .font(.system(size: 9.5, weight: .semibold))
                             .foregroundStyle(p.accentPrimary.opacity(0.85))
@@ -1327,16 +1389,31 @@ private struct CoStudyFriendRow: View {
                     .padding(.vertical, 4)
                     .background(Capsule().fill(p.accentSoft.opacity(0.75)))
             } else {
-                Button("邀请共学", action: onInvite)
-                    .buttonStyle(ThemedButtonStyle(kind: canInvite ? .secondary : .cancel, compact: true))
+                Button(isAIBuddy ? "一起自习" : "邀请共学", action: onInvite)
+                    .buttonStyle(ThemedButtonStyle(kind: (isAIBuddy && canInvite) ? .primary : (canInvite ? .secondary : .cancel), compact: true))
                     .disabled(!canInvite || busy)
                     .opacity(canInvite ? 1 : 0.55)
             }
 
             Menu {
-                Button(isPinned ? "取消置顶" : "置顶好友", action: onTogglePin)
-                Divider()
-                Button("删除好友", role: .destructive, action: onRemove)
+                if isAIBuddy {
+                    Text("切换 AI 同桌性格")
+                    ForEach(AIBuddyPersona.allCases) { persona in
+                        Button {
+                            onSelectPersona?(persona)
+                        } label: {
+                            if persona == aiPersona {
+                                Label("\(persona.title)（\(persona.nickname)）", systemImage: "checkmark")
+                            } else {
+                                Text("\(persona.title)（\(persona.nickname)）")
+                            }
+                        }
+                    }
+                } else {
+                    Button(isPinned ? "取消置顶" : "置顶好友", action: onTogglePin)
+                    Divider()
+                    Button("删除好友", role: .destructive, action: onRemove)
+                }
             } label: {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 12.5, weight: .medium))
@@ -1515,19 +1592,31 @@ private struct CoStudyPhraseBubble: View {
     var body: some View {
         let tailH = max(5, 6 * scale)
         let tailW = max(9, 11 * scale)
+        let corner = max(10, 12 * scale)
+        let maxW = max(170, 220 * scale)
+        let fontSize = max(10.5, min(14, 12.2 * scale))
+        let padH = max(9, 11 * scale)
+        let padV = max(4.5, 5.5 * scale)
+        let holdNanos: UInt64 = text.count > 10 ? 3_800_000_000 : 1_900_000_000
+        let bubbleShape = PhraseBubbleShape(cornerRadius: corner, tailWidth: tailW, tailHeight: tailH)
+
         Text(text)
-            .font(.system(size: max(10.5, min(14, 12.2 * scale)), weight: .semibold))
+            .font(.system(size: fontSize, weight: .semibold))
             .foregroundStyle(Color(red: 0.24, green: 0.18, blue: 0.15))
-            .padding(.horizontal, max(9, 11 * scale))
-            .padding(.top, max(4.5, 5.5 * scale))
-            .padding(.bottom, max(4.5, 5.5 * scale) + tailH)
+            .multilineTextAlignment(.center)
+            .lineSpacing(2)
+            .frame(maxWidth: maxW)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, padH)
+            .padding(.top, padV)
+            .padding(.bottom, padV + tailH)
             .background(
-                PhraseBubbleShape(cornerRadius: max(10, 12 * scale), tailWidth: tailW, tailHeight: tailH)
+                bubbleShape
                     .fill(Color(red: 1.0, green: 0.992, blue: 0.975, opacity: 0.96))
                     .shadow(color: Color.black.opacity(0.18), radius: 6, x: 0, y: 2)
             )
             .overlay(
-                PhraseBubbleShape(cornerRadius: max(10, 12 * scale), tailWidth: tailW, tailHeight: tailH)
+                bubbleShape
                     .stroke(Color(red: 0.42, green: 0.31, blue: 0.24, opacity: 0.22), lineWidth: 0.8)
             )
             .opacity(phase == 1 ? 1 : 0)
@@ -1536,7 +1625,7 @@ private struct CoStudyPhraseBubble: View {
             .onAppear {
                 withAnimation(.easeOut(duration: 0.24)) { phase = 1 }
                 Task { @MainActor in
-                    try? await Task.sleep(nanoseconds: 1_900_000_000)
+                    try? await Task.sleep(nanoseconds: holdNanos)
                     withAnimation(.easeIn(duration: 0.36)) { phase = 2 }
                 }
             }
@@ -1601,6 +1690,9 @@ struct CoStudyRoomView: View {
     @State private var showPhrases = false
     @State private var showEmotes = false
     @State private var showScenes = false
+    @State private var showAINote = false
+    @State private var showAIPersona = false
+    @State private var aiNoteDraft = ""
     @State private var purchaseSceneID: String?
     @ObservedObject private var economy = EconomyStore.shared
 
@@ -1623,7 +1715,7 @@ struct CoStudyRoomView: View {
     private var myPhase: String { client.focusSnapshot?().phase ?? "ready" }
     private var isFocusingNow: Bool { ["focusing", "distracted", "warning", "break"].contains(myPhase) }
     private var controlsVisibleOpacity: Double {
-        (hoveringRoom || showInvitations || showPhrases || showEmotes || showScenes || bridge.showCloseConfirm) ? 1.0 : 0.74
+        (hoveringRoom || showInvitations || showPhrases || showEmotes || showScenes || showAINote || showAIPersona || bridge.showCloseConfirm) ? 1.0 : 0.74
     }
 
     var body: some View {
@@ -1684,7 +1776,8 @@ struct CoStudyRoomView: View {
                   let contentID = data["content_id"] as? String else { return }
             let kind = data["kind"] as? String ?? (contentID.hasPrefix("emote.") ? "emote" : (contentID.hasPrefix("poke.") ? "poke" : "phrase"))
             let target = data["target_user_id"] as? String
-            presentExpression(sender: sender, target: target, kind: kind, contentID: contentID, token: eventID)
+            let companionEmote = data["companion_emote"] as? String
+            presentExpression(sender: sender, target: target, kind: kind, contentID: contentID, token: eventID, companionEmote: companionEmote)
         }
         .onChange(of: client.message) { text in
             guard !text.isEmpty else { return }
@@ -1711,7 +1804,7 @@ struct CoStudyRoomView: View {
         }
     }
 
-    private func presentExpression(sender: String, target: String?, kind: String, contentID: String, token: String) {
+    private func presentExpression(sender: String, target: String?, kind: String, contentID: String, token: String, companionEmote: String? = nil) {
         let now = Date()
         let socialUntil = now.addingTimeInterval(2.3)
 
@@ -1723,7 +1816,7 @@ struct CoStudyRoomView: View {
             let text = contentID == "poke.nudge" ? "别开小差哦！" : "你好呀！"
             activePhrases[sender] = (text, token)
             phraseExpiry[sender] = now.addingTimeInterval(2.35)
-            schedulePhraseClear(for: sender)
+            schedulePhraseClear(for: sender, delaySeconds: 2.4)
         } else if kind == "emote" || contentID.hasPrefix("emote.") {
             if let clip = socialReactionClip(for: contentID) {
                 socialAnimClips[sender] = (clip, socialUntil)
@@ -1732,13 +1825,20 @@ struct CoStudyRoomView: View {
             emoteExpiry[sender] = now.addingTimeInterval(2.4)
             scheduleEmoteClear(for: sender)
         } else {
-            if let clip = socialReactionClip(for: contentID) {
+            let clipSource = companionEmote ?? contentID
+            if let clip = socialReactionClip(for: clipSource) {
                 socialAnimClips[sender] = (clip, socialUntil)
             }
             let text = CoStudyClient.phrases.first { $0.0 == contentID }?.1 ?? contentID
+            let holdSec: Double = text.count > 10 ? 4.25 : 2.35
             activePhrases[sender] = (text, token)
-            phraseExpiry[sender] = now.addingTimeInterval(2.35)
-            schedulePhraseClear(for: sender)
+            phraseExpiry[sender] = now.addingTimeInterval(holdSec)
+            schedulePhraseClear(for: sender, delaySeconds: holdSec + 0.08)
+            if let companionEmote, companionEmote.hasPrefix("emote.") {
+                activeEmotes[sender] = (companionEmote, token + "-em")
+                emoteExpiry[sender] = now.addingTimeInterval(2.4)
+                scheduleEmoteClear(for: sender)
+            }
         }
     }
 
@@ -1751,9 +1851,9 @@ struct CoStudyRoomView: View {
         }
     }
 
-    private func schedulePhraseClear(for uid: String) {
+    private func schedulePhraseClear(for uid: String, delaySeconds: Double = 2.4) {
         Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 2_400_000_000)
+            try? await Task.sleep(nanoseconds: UInt64(delaySeconds * 1_000_000_000))
             if (phraseExpiry[uid] ?? .distantPast) <= Date() {
                 activePhrases.removeValue(forKey: uid)
             }
@@ -1806,6 +1906,8 @@ struct CoStudyRoomView: View {
                         showPhrases = false
                         showEmotes = false
                         showScenes = false
+                        showAINote = false
+                        showAIPersona = false
                     }
                 }
             }
@@ -1992,6 +2094,116 @@ struct CoStudyRoomView: View {
                 .padding(10)
                 .frame(width: 248)
                 .background(p.bgPanel)
+            }
+
+            if client.isAIBuddyRoom {
+                // 4. Pass a Note / Free-text AI Chat
+                floatingCompactIcon(icon: "paperplane", active: showAINote, tooltip: "给 AI 同桌递纸条聊天") {
+                    showAINote.toggle()
+                }
+                .popover(isPresented: $showAINote, arrowEdge: .top) {
+                    VStack(alignment: .leading, spacing: 9) {
+                        HStack(spacing: 5) {
+                            Image(systemName: "sparkles")
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundStyle(p.accentPrimary)
+                            Text("给\(client.aiBuddyPersona.nickname)递张纸条")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(p.textPrimary)
+                            Spacer()
+                            Text(client.aiBuddyPersona.title)
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(p.accentPrimary)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(Capsule().fill(p.accentSoft))
+                        }
+
+                        HStack(spacing: 6) {
+                            ThemedTextField(placeholder: "想聊点什么、求助或打气…", text: $aiNoteDraft)
+                            Button("发送") {
+                                let msg = aiNoteDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+                                guard !msg.isEmpty else { return }
+                                client.sendAIBuddyNote(msg)
+                                aiNoteDraft = ""
+                                showAINote = false
+                            }
+                            .buttonStyle(ThemedButtonStyle(kind: .primary, compact: true))
+                            .disabled(aiNoteDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        }
+
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text("快捷纸条")
+                                .font(.system(size: 10.5, weight: .medium))
+                                .foregroundStyle(p.textMuted)
+                            ForEach(CoStudyAIBuddyService.quickNotes, id: \.self) { note in
+                                Button {
+                                    client.sendAIBuddyNote(note)
+                                    showAINote = false
+                                } label: {
+                                    Text(note)
+                                        .font(.system(size: 11.5, weight: .medium))
+                                        .foregroundStyle(p.textPrimary)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .padding(.horizontal, 9)
+                                        .padding(.vertical, 5.5)
+                                        .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(p.bgCard))
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                    .padding(11)
+                    .frame(width: 264)
+                    .background(p.bgPanel)
+                }
+
+                // 5. Switch AI Buddy Persona
+                floatingCompactIcon(icon: "sparkles", active: showAIPersona, tooltip: "切换 AI 同桌性格（当前：\(client.aiBuddyPersona.title)）") {
+                    showAIPersona.toggle()
+                }
+                .popover(isPresented: $showAIPersona, arrowEdge: .top) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("切换 AI 同桌性格")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(p.textMuted)
+                            .padding(.horizontal, 4)
+                        ForEach(AIBuddyPersona.allCases) { persona in
+                            let selected = persona == client.aiBuddyPersona
+                            Button {
+                                client.setAIBuddyPersona(persona)
+                                showAIPersona = false
+                            } label: {
+                                HStack(spacing: 8) {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text("\(persona.title) · \(persona.nickname)")
+                                            .font(.system(size: 12, weight: selected ? .bold : .medium))
+                                            .foregroundStyle(p.textPrimary)
+                                        Text(persona.subtitle)
+                                            .font(.system(size: 10.5))
+                                            .foregroundStyle(p.textMuted)
+                                    }
+                                    Spacer(minLength: 6)
+                                    if selected {
+                                        Image(systemName: "checkmark")
+                                            .font(.system(size: 10.5, weight: .bold))
+                                            .foregroundStyle(p.accentPrimary)
+                                    }
+                                }
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 6)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                        .fill(selected ? p.accentSoft.opacity(0.68) : p.bgCard)
+                                )
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(10)
+                    .frame(width: 224)
+                    .background(p.bgPanel)
+                }
             }
         }
     }
@@ -2505,11 +2717,11 @@ struct CoStudyRoomView: View {
                     .allowsHitTesting(false)
             }
 
-            // 4. Bare Hand-Drawn Emote Sticker (no white plate, offset to upper side to avoid overlap)
+            // 4. Bare Hand-Drawn Emote Sticker (no white plate, drops beside ear when a phrase bubble is visible)
             if let emote = activeEmotes[uid] {
                 CoStudyEmoteFloat(contentID: emote.id, scale: scale)
                     .id(emote.token)
-                    .position(x: emoteX, y: h * 0.155)
+                    .position(x: emoteX, y: activePhrases[uid] != nil ? h * 0.27 : h * 0.155)
                     .allowsHitTesting(false)
             }
         }

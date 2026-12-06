@@ -52,6 +52,8 @@ final class CoStudyClient: ObservableObject {
         ("emote.heart","爱心"),("emote.sleepy","困困"),("emote.sad","委屈"),("emote.celebrate","庆祝"),
         ("emote.peek","盯盯"),("emote.remind","提醒"),("emote.well_done","真棒"),("emote.flower","送花")]
     nonisolated static let freeScene = "scene.mountain_study"
+    nonisolated static let aiBuddyUserID = "ai-buddy-kanshan"
+    nonisolated static let aiBuddyRoomID = "ai-buddy-local"
     static var assetVersion: String {
         CoStudyArt.shared.manifest["asset_pack_version"] as? String ?? "1.0.0"
     }
@@ -66,6 +68,11 @@ final class CoStudyClient: ObservableObject {
     @Published private(set) var ownedScenes: Set<String> = []
     @Published private(set) var interaction: JSON?
     @Published private(set) var reconnecting = false
+    @Published var aiBuddyPersona: AIBuddyPersona = {
+        let raw = AccountSaveStorage.defaults.string(forKey: "co-study.v07.ai-buddy-persona") ?? ""
+        return AIBuddyPersona(rawValue: raw) ?? .gentle
+    }()
+    @Published private(set) var aiBuddyThinking = false
     @Published var message = ""
     @Published var busy = false
     var openFocus: (() -> Void)?
@@ -75,6 +82,31 @@ final class CoStudyClient: ObservableObject {
     var onRaiseRoom: (() -> Void)?
     var onInvite: ((JSON?) -> Void)?
     var focusSnapshot: (() -> CoStudyFocus)?
+    var activeTaskNameProvider: (() -> String?)?
+    private var aiBuddyTask: Task<Void, Never>?
+    private var aiBuddyLastUserPhase = "ready"
+    private var aiBuddyLastMilestoneBucket = 0
+    private var aiBuddyLastProactiveAt = Date.distantPast
+    private var aiBuddySeq = 0
+    private var aiBuddyStudyStartedAt: Date?
+    var isAIBuddyRoom: Bool { roomID == Self.aiBuddyRoomID }
+
+    /// Always includes the built-in AI study buddy at the top of the friend list for every account.
+    var allFriends: [JSON] {
+        guard me != nil else { return friends }
+        return [aiBuddyFriendJSON] + friends
+    }
+
+    var aiBuddyFriendJSON: JSON {
+        [
+            "user_id": Self.aiBuddyUserID,
+            "nickname": aiBuddyPersona.nickname,
+            "presence": "online",
+            "phase": isAIBuddyRoom ? "focusing" : "ready",
+            "in_room": isAIBuddyRoom,
+            "is_ai_buddy": true,
+        ]
+    }
     var openAccountSave: ((UUID) async throws -> Void)?
     var closeAccountSave: (() async throws -> Void)?
     var beforeSceneCommit: (() async throws -> Void)?
@@ -333,6 +365,7 @@ final class CoStudyClient: ObservableObject {
     }
 
     private func clear() {
+        stopAIBuddyState()
         loop?.cancel(); loop=nil
         stopSocket()
         vault(true)
@@ -453,8 +486,11 @@ final class CoStudyClient: ObservableObject {
 
     func raiseRoom() { onRaiseRoom?() }
     func canInvite(_ friend: JSON) -> Bool {
-        friend["presence"] as? String == "online" && friend["in_room"] as? Bool != true
-            && (room == nil || (hasSeat && room?["host_user_id"] as? String == myID && peerID == nil))
+        if friend["user_id"] as? String == Self.aiBuddyUserID {
+            return room == nil
+        }
+        return friend["presence"] as? String == "online" && friend["in_room"] as? Bool != true
+            && (room == nil || (hasSeat && !isAIBuddyRoom && room?["host_user_id"] as? String == myID && peerID == nil))
             && !invites.contains { $0["creator_id"] as? String == myID && $0["status"] as? String == "pending" }
     }
 
@@ -494,6 +530,10 @@ final class CoStudyClient: ObservableObject {
         }
     }
     func sendInvite(_ friend: String, scene: String = freeScene) {
+        if friend == Self.aiBuddyUserID {
+            enterAIBuddyRoom(scene: scene)
+            return
+        }
         if roomID == nil { create(scene:scene,thenInvite:friend); return }
         run {
             guard self.hasSeat,let roomID=self.roomID else { throw CoStudyFailure(code:"DEVICE_NOT_CONTROLLER") }
@@ -510,10 +550,21 @@ final class CoStudyClient: ObservableObject {
             let data=try await self.call("POST","room-invites/\(id)/decision",body)
             self.invites.removeAll { $0["id"] as? String==id }
             self.notifyInvite()
-            if accept { self.applyRoom(data) }
+            if accept {
+                self.stopAIBuddyState()
+                self.applyRoom(data)
+            }
         }
     }
     func changeScene(_ id: String) {
+        if isAIBuddyRoom {
+            guard var current = room else { return }
+            let nextVer = (current["room_version"] as? Int ?? 1) + 1
+            current["scene_id"] = id
+            current["room_version"] = nextVer
+            self.room = current
+            return
+        }
         run {
             guard let roomID=self.roomID, let version=self.room?["room_version"] as? Int,
                   var body=self.controller() else { return }
@@ -522,6 +573,11 @@ final class CoStudyClient: ObservableObject {
         }
     }
     func leave() {
+        if isAIBuddyRoom {
+            stopAIBuddyState()
+            applyRoom(nil)
+            return
+        }
         guard let roomID, let gen=myMember?["generation"] as? Int else { return }
         let key=UUID().uuidString
         leavePending=(roomID,gen,key)
@@ -537,11 +593,248 @@ final class CoStudyClient: ObservableObject {
         UserDefaults.standard.removeObject(forKey:leaveKey)
     }
     func sendInteraction(_ kind: String, _ content: String) {
+        if isAIBuddyRoom {
+            let sender = myID.isEmpty ? "local-self" : myID
+            emitLocalInteraction(sender: sender, target: Self.aiBuddyUserID, kind: kind, contentID: content)
+            let trigger: AIBuddyTrigger
+            let readable: String
+            if kind == "poke" || content.hasPrefix("poke.") {
+                trigger = .poke
+                readable = content == "poke.nudge" ? "轻轻戳了你一下并提醒别开小差" : "轻轻戳了你一下打招呼"
+            } else if kind == "emote" || content.hasPrefix("emote.") {
+                trigger = .emote
+                readable = "发来表情：" + (Self.emotes.first { $0.0 == content }?.1 ?? content)
+            } else {
+                trigger = .phrase
+                readable = Self.phrases.first { $0.0 == content }?.1 ?? content
+            }
+            triggerAIBuddyReply(trigger, userText: readable)
+            return
+        }
         run {
             guard let roomID=self.roomID, let target=self.peerID, var data=self.controller() else { return }
             data["kind"]=kind; data["content_id"]=content; data["target_user_id"]=target
             _=try await self.call("POST","rooms/\(roomID)/interactions",data)
             try await self.synchronize()
+        }
+    }
+
+    // MARK: - Built-in AI Study Buddy (Local Virtual Duo Room + Cloudflare Workers AI)
+
+    func setAIBuddyPersona(_ persona: AIBuddyPersona) {
+        aiBuddyPersona = persona
+        AccountSaveStorage.defaults.set(persona.rawValue, forKey: "co-study.v07.ai-buddy-persona")
+        if isAIBuddyRoom, var current = room, var seats = current["seats"] as? [JSON] {
+            for i in seats.indices {
+                if var member = seats[i]["member"] as? JSON, member["user_id"] as? String == Self.aiBuddyUserID {
+                    member["nickname"] = persona.nickname
+                    seats[i]["member"] = member
+                }
+            }
+            current["seats"] = seats
+            room = current
+            triggerAIBuddyReply(.personaSwitch)
+        }
+    }
+
+    func enterAIBuddyRoom(scene: String = freeScene) {
+        guard me != nil else { return }
+        stopAIBuddyState()
+        let snap = focusSnapshot?() ?? CoStudyFocus(
+            epoch: UUID().uuidString, phase: "ready", seconds: 0,
+            advancing: false, quality: nil, animation: nil
+        )
+        aiBuddyLastUserPhase = snap.phase
+        aiBuddyLastMilestoneBucket = Int(snap.seconds / 900)
+        aiBuddyLastProactiveAt = Date()
+        aiBuddyStudyStartedAt = (snap.phase == "focusing" || snap.phase == "warning") ? Date() : nil
+
+        let myNickname = (me?["nickname"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "我"
+        let myMemberJSON: JSON = [
+            "user_id": myID,
+            "nickname": myNickname,
+            "avatar_url": me?["avatar_url"] ?? NSNull(),
+            "generation": 1,
+            "focus": makeFocusPayload(from: snap, seq: 1),
+        ]
+        let buddyStudying = ["focusing", "warning", "distracted"].contains(snap.phase)
+        let buddyMemberJSON: JSON = [
+            "user_id": Self.aiBuddyUserID,
+            "nickname": aiBuddyPersona.nickname,
+            "is_ai_buddy": true,
+            "generation": 1,
+            "focus": makeBuddyFocusPayload(studying: buddyStudying, seconds: 0, seq: 1),
+        ]
+        let aiRoom: JSON = [
+            "room_id": Self.aiBuddyRoomID,
+            "host_user_id": myID,
+            "scene_id": scene,
+            "room_version": 1,
+            "is_ai_buddy_room": true,
+            "seats": [
+                ["seat_index": 0, "member": myMemberJSON],
+                ["seat_index": 1, "member": buddyMemberJSON],
+            ],
+        ]
+        applyRoom(aiRoom)
+        triggerAIBuddyReply(.greet)
+    }
+
+    func sendAIBuddyNote(_ text: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard isAIBuddyRoom, !trimmed.isEmpty else { return }
+        let clipped = String(trimmed.prefix(80))
+        let sender = myID.isEmpty ? "local-self" : myID
+        emitLocalInteraction(sender: sender, target: Self.aiBuddyUserID, kind: "phrase", contentID: clipped)
+        triggerAIBuddyReply(.chat, userText: clipped)
+    }
+
+    private func stopAIBuddyState() {
+        aiBuddyTask?.cancel()
+        aiBuddyTask = nil
+        aiBuddyThinking = false
+        aiBuddyStudyStartedAt = nil
+    }
+
+    private func makeFocusPayload(from focus: CoStudyFocus, seq: Int) -> JSON {
+        var payload: JSON = [
+            "generation": 1,
+            "seq": seq,
+            "phase": focus.phase,
+            "focus_epoch": focus.epoch,
+            "elapsed_seconds": focus.seconds,
+            "advancing": focus.advancing,
+            "updated_at": ISO8601DateFormatter().string(from: Date()),
+        ]
+        if let animation = focus.animation { payload["animation_id"] = animation }
+        if let quality = focus.quality { payload["quality"] = quality }
+        if let activity = focus.activity { payload["activity"] = activity }
+        return payload
+    }
+
+    private func makeBuddyFocusPayload(studying: Bool, seconds: Int, seq: Int) -> JSON {
+        let animations = ["anim.study.reading", "anim.study.writing", "anim.study.typing"]
+        let anim = studying ? animations[(seconds / 45) % animations.count] : "anim.ready.idle"
+        return [
+            "generation": 1,
+            "seq": seq,
+            "phase": studying ? "focusing" : "ready",
+            "focus_epoch": "ai-buddy-epoch",
+            "elapsed_seconds": seconds,
+            "advancing": studying,
+            "animation_id": anim,
+            "updated_at": ISO8601DateFormatter().string(from: Date()),
+        ]
+    }
+
+    private func emitLocalInteraction(
+        sender: String,
+        target: String?,
+        kind: String,
+        contentID: String,
+        companionEmote: String? = nil
+    ) {
+        var data: JSON = [
+            "sender_user_id": sender,
+            "kind": kind,
+            "content_id": contentID,
+        ]
+        if let target { data["target_user_id"] = target }
+        if let companionEmote { data["companion_emote"] = companionEmote }
+        interaction = [
+            "event_id": UUID().uuidString,
+            "room_id": Self.aiBuddyRoomID,
+            "type": "interaction.sent",
+            "data": data,
+        ]
+    }
+
+    private func triggerAIBuddyReply(_ trigger: AIBuddyTrigger, userText: String = "") {
+        guard isAIBuddyRoom else { return }
+        aiBuddyTask?.cancel()
+        aiBuddyThinking = true
+        let persona = aiBuddyPersona
+        let snap = focusSnapshot?()
+        let phase = snap?.phase ?? "ready"
+        let minutes = max(0, (snap?.seconds ?? 0) / 60)
+        let taskName = activeTaskNameProvider?() ?? ""
+        aiBuddyTask = Task { @MainActor [weak self] in
+            let result = await CoStudyAIBuddyService.fetchReply(
+                persona: persona,
+                trigger: trigger,
+                userText: userText,
+                focusPhase: phase,
+                focusMinutes: minutes,
+                taskName: taskName
+            )
+            guard let self, !Task.isCancelled, self.isAIBuddyRoom else { return }
+            self.aiBuddyThinking = false
+            self.emitLocalInteraction(
+                sender: Self.aiBuddyUserID,
+                target: self.myID,
+                kind: "phrase",
+                contentID: result.reply,
+                companionEmote: result.emote
+            )
+        }
+    }
+
+    private func syncAIBuddyRoomTick() {
+        guard isAIBuddyRoom, var current = room, var seats = current["seats"] as? [JSON] else { return }
+        let snap = focusSnapshot?() ?? CoStudyFocus(
+            epoch: UUID().uuidString, phase: "ready", seconds: 0,
+            advancing: false, quality: nil, animation: nil
+        )
+        aiBuddySeq += 1
+        let studying = ["focusing", "warning", "distracted"].contains(snap.phase)
+        if studying {
+            if aiBuddyStudyStartedAt == nil { aiBuddyStudyStartedAt = Date() }
+        } else {
+            aiBuddyStudyStartedAt = nil
+        }
+        let buddySeconds = aiBuddyStudyStartedAt.map { max(0, Int(Date().timeIntervalSince($0))) } ?? 0
+
+        for i in seats.indices {
+            guard var member = seats[i]["member"] as? JSON else { continue }
+            if member["user_id"] as? String == myID {
+                member["focus"] = makeFocusPayload(from: snap, seq: aiBuddySeq)
+                seats[i]["member"] = member
+            } else if member["user_id"] as? String == Self.aiBuddyUserID {
+                member["nickname"] = aiBuddyPersona.nickname
+                member["focus"] = makeBuddyFocusPayload(studying: studying, seconds: buddySeconds, seq: aiBuddySeq)
+                seats[i]["member"] = member
+            }
+        }
+        current["seats"] = seats
+        room = current
+
+        // Proactive AI companion reactions on meaningful focus state transitions
+        let prev = aiBuddyLastUserPhase
+        let nowPhase = snap.phase
+        let now = Date()
+        if nowPhase != prev {
+            aiBuddyLastUserPhase = nowPhase
+            if nowPhase == "focusing" && (prev == "ready" || prev == "completed" || prev == "failed") {
+                aiBuddyLastMilestoneBucket = Int(snap.seconds / 900)
+                aiBuddyLastProactiveAt = now
+                triggerAIBuddyReply(.focusStart)
+            } else if (nowPhase == "warning" || nowPhase == "distracted") && now.timeIntervalSince(aiBuddyLastProactiveAt) >= 25 {
+                aiBuddyLastProactiveAt = now
+                triggerAIBuddyReply(.distracted)
+            } else if nowPhase == "focusing" && (prev == "warning" || prev == "distracted") && now.timeIntervalSince(aiBuddyLastProactiveAt) >= 12 {
+                aiBuddyLastProactiveAt = now
+                triggerAIBuddyReply(.refocus)
+            } else if nowPhase == "completed" {
+                aiBuddyLastProactiveAt = now
+                triggerAIBuddyReply(.completed)
+            }
+        } else if nowPhase == "focusing" {
+            let bucket = Int(snap.seconds / 900)
+            if bucket > aiBuddyLastMilestoneBucket && bucket > 0 && now.timeIntervalSince(aiBuddyLastProactiveAt) >= 60 {
+                aiBuddyLastMilestoneBucket = bucket
+                aiBuddyLastProactiveAt = now
+                triggerAIBuddyReply(.milestone)
+            }
         }
     }
     private func controller() -> JSON? {
@@ -762,7 +1055,11 @@ final class CoStudyClient: ObservableObject {
             if result == "canceled" { message = "邀请已取消。" }
         }
         outgoingID = outgoing.first { $0["status"] as? String == "pending" }?["id"] as? String
-        applyRoom(snapshot["room"] as? JSON)
+        let serverRoom = snapshot["room"] as? JSON
+        if !isAIBuddyRoom || serverRoom != nil {
+            if serverRoom != nil { stopAIBuddyState() }
+            applyRoom(serverRoom)
+        }
         await recoverScenePurchases()
     }
     private func synchronize() async throws {
@@ -832,16 +1129,19 @@ final class CoStudyClient: ObservableObject {
             nextPing=now.addingTimeInterval(25)
             try? await sendSocket(topic:"phoenix",event:"heartbeat",payload:[:])
         }
+        if isAIBuddyRoom {
+            syncAIBuddyRoomTick()
+        }
         do {
             if leavePending != nil { try await flushLeave() }
             if now>=nextHeartbeat {
                 nextHeartbeat=now.addingTimeInterval(Double(me?["heartbeat_seconds"] as? Int ?? 30))
                 var body: JSON=[:]
-                if let roomID, let gen=myMember?["generation"] as? Int {
+                if !isAIBuddyRoom, let roomID, let gen=myMember?["generation"] as? Int {
                     body=["room_id":roomID,"generation":gen]
                 }
                 do { _=try await call("PUT","devices/\(device)/heartbeat",body) }
-                catch let error as CoStudyFailure where error.code=="RESUME_REQUIRED" { try await resume() }
+                catch let error as CoStudyFailure where error.code=="RESUME_REQUIRED" { if !isAIBuddyRoom { try await resume() } }
                 catch let error as CoStudyFailure where error.code=="DEVICE_NOT_CONTROLLER" {
                     let d=try await call("POST","devices",[:])
                     credentials?.device=d["device_session_id"] as? String
@@ -867,7 +1167,7 @@ final class CoStudyClient: ObservableObject {
         guard let device=credentials?.device else { return }
         seq+=1
         var body: JSON=["device_session_id":device,"seq":seq,"phase":focus.phase,"quality":focus.quality as Any? ?? NSNull()]
-        if let roomID, let controller=controller() {
+        if !isAIBuddyRoom, let roomID, let controller=controller() {
             body.merge(controller) { _, newer in newer }
             body["focus_epoch"]=focus.epoch
             body["elapsed_seconds"]=focus.seconds
@@ -875,7 +1175,7 @@ final class CoStudyClient: ObservableObject {
             if let animation=focus.animation { body["animation_id"]=animation }
             if let activity=focus.activity { body["activity"]=activity }
             _=try await call("PUT","rooms/\(roomID)/focus",body)
-        } else if roomID == nil {
+        } else if roomID == nil || isAIBuddyRoom {
             _=try await call("PUT","presence/focus",body)
         }
     }
